@@ -182,6 +182,24 @@ d_settings( array( 'provider' => 'btcpay', 'btcpay_url' => 'https://btc.test', '
 $r = d_page();
 d_ok( 'btcpay, 404: error notice', '' === $r['thrown'] && false !== strpos( $r['html'], $d_load_failed . ' BTCPay Server.' ) );
 
+// 7. No AJAX action is registered to a method that does not exist.
+global $wp_filter;
+$d_broken = array();
+foreach ( $wp_filter as $d_hook => $d_handlers ) {
+	if ( 0 !== strpos( $d_hook, 'wp_ajax_' ) ) {
+		continue;
+	}
+	foreach ( $d_handlers->callbacks as $d_priority ) {
+		foreach ( $d_priority as $d_handler ) {
+			$d_fn = $d_handler['function'];
+			if ( is_array( $d_fn ) && is_object( $d_fn[0] ) && 0 === stripos( get_class( $d_fn[0] ), 'Bitcoin_' ) && ! is_callable( $d_fn ) ) {
+				$d_broken[] = $d_hook;
+			}
+		}
+	}
+}
+d_ok( 'every AJAX action of the Donations list has a handler (' . implode( ', ', $d_broken ) . ')', array() === $d_broken );
+
 echo $GLOBALS['d_fail'] ? $GLOBALS['d_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['d_fail'] ) {
 	exit( 1 );

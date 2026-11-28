@@ -3,10 +3,6 @@ if (!defined('ABSPATH')){ exit; }
 
 class Bitcoin_Donation_List {
 
-	public function __construct(){
-		add_action('wp_ajax_refresh_donations', array($this, 'refresh_donations_ajax'));
-	}
-	
 	/** The paid votes, newest first, or null when the provider could not be asked or refused. */
         private function fetch_donations(){
 		// Same settings the rest of the plugin uses; a missing key is an empty value, not a warning.
