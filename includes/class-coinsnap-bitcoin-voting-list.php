@@ -8,25 +8,14 @@ class Bitcoin_Donation_List {
 	}
 	
         private function fetch_donations(){
-		$options = get_option('coinsnap_bitcoin_voting_options');
-		$provider = $options['provider'];
-
-		if ($provider == 'coinsnap') {
-			$api_key = $options['coinsnap_api_key'];
-			$store_id = $options['coinsnap_store_id'];
-			$url = 'https://app.coinsnap.io/api/v1/stores/' . $store_id . '/invoices';
-			$headers = array(
-				'headers' => array('x-api-key' => $api_key, 'Content-Type' => 'application/json')
-			);
-		} else {
-			$api_key = $options['btcpay_api_key'];
-			$store_id = $options['btcpay_store_id'];
-			$base_url = $options['btcpay_url'];
-			$url = $base_url . '/api/v1/stores/' . $store_id . '/invoices';
-			$headers = array(
-				'headers' => array('Authorization' => 'token ' . $api_key, 'Content-Type' => 'application/json')
-			);
-		}
+		// Same settings the rest of the plugin uses; a missing key is an empty value, not a warning.
+		$cfg = Coinsnap_Bitcoin_Voting_Security::config();
+		$provider = $cfg['provider'];
+		$url = $cfg['url'] . '/api/v1/stores/' . rawurlencode($cfg['store_id']) . '/invoices';
+		$auth = ($provider == 'coinsnap') ? array('x-api-key' => $cfg['api_key']) : array('Authorization' => 'token ' . $cfg['api_key']);
+		$headers = array(
+			'headers' => $auth + array('Content-Type' => 'application/json')
+		);
 
 		$response = wp_remote_get($url, $headers);
 		$body = wp_remote_retrieve_body($response);
@@ -57,12 +46,12 @@ class Bitcoin_Donation_List {
 			return;
 		}
 
-		$options          = get_option('coinsnap_bitcoin_voting_options');
-		$provider         = $options['provider'];
-		$btcpay_store_id  = $options['btcpay_store_id'];
-		$btcpay_url       = $options['btcpay_url'];
-		$btcpay_href      = $btcpay_url . '/stores/' . $btcpay_store_id . '/invoices';
-		$donations        = $this->fetch_donations();
+		$cfg              = Coinsnap_Bitcoin_Voting_Security::config();
+		$provider         = $cfg['provider'];
+		$btcpay_href      = $cfg['url'] . '/stores/' . $cfg['store_id'] . '/invoices';
+		// Without a store and an API key there is nothing to ask the payment provider for.
+		$configured       = Coinsnap_Bitcoin_Voting_Security::is_configured($cfg);
+		$donations        = $configured ? $this->fetch_donations() : array();
 
 		$donations_per_page = 20;
 		$paged = filter_input(INPUT_GET,'paged',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
@@ -78,6 +67,12 @@ class Bitcoin_Donation_List {
 ?>
 		<div class="wrap">
 			<h1><?php echo esc_html(get_admin_page_title()); ?></h1>
+			<?php if (!$configured): ?>
+				<div class="notice notice-warning inline"><p>
+					<?php esc_html_e('The payment provider is not connected yet, so there are no donations to show.', 'coinsnap-bitcoin-voting'); ?>
+					<a href="<?php echo esc_url(admin_url('admin.php?page=coinsnap-bitcoin-voting')); ?>"><?php esc_html_e('Open the settings', 'coinsnap-bitcoin-voting'); ?></a>
+				</p></div>
+			<?php endif; ?>
 			<?php if ($provider === 'coinsnap'): ?>
 				<h4>Check <a href="https://app.coinsnap.io/transactions" target="_blank" rel="noopener noreferrer">Coinsnap app</a> for a detailed overview</h4>
 			<?php elseif ($provider === 'btcpay'): ?>
@@ -133,8 +128,7 @@ class Bitcoin_Donation_List {
 	private function render_donation_row($donation)
 	{
 		$invoice_id = $donation['id'];
-		$options = get_option('coinsnap_bitcoin_voting_options');
-		$provider = $options['provider'];
+		$provider = Coinsnap_Bitcoin_Voting_Security::config()['provider'];
 		$isBtcpay = $provider === 'btcpay';
 		$href = ($isBtcpay)
 			? "https://btcpay.coincharge.io/invoices/" . esc_html($invoice_id)
