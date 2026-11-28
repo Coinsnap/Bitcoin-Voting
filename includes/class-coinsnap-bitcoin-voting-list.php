@@ -149,10 +149,10 @@ class Bitcoin_Donation_List {
 	private function render_donation_row($donation)
 	{
 		$invoice_id = $donation['id'];
-		$provider = Coinsnap_Bitcoin_Voting_Security::config()['provider'];
-		$isBtcpay = $provider === 'btcpay';
+		$cfg = Coinsnap_Bitcoin_Voting_Security::config();
+		$isBtcpay = $cfg['provider'] === 'btcpay';
 		$href = ($isBtcpay)
-			? "https://btcpay.coincharge.io/invoices/" . esc_html($invoice_id)
+			? $cfg['url'] . '/invoices/' . rawurlencode($invoice_id)
 			: "https://app.coinsnap.io/td/" . esc_html($invoice_id);
 		$message = isset($donation['metadata']['orderNumber']) ? $donation['metadata']['orderNumber'] : '';
 		$message = strlen($message) > 150 ? substr($message, 0, 150) . ' ...' : $message;

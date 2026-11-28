@@ -140,6 +140,13 @@ d_ok( 'BTCPay settings: one request to the saved server with the token', 1 === c
 	&& 'https://btc.test/api/v1/stores/STORE2/invoices' === $call['url'] && 'token btcpay-key' === ( $call['headers']['Authorization'] ?? '' ) );
 d_ok( 'BTCPay settings: link to the store\'s invoices', false !== strpos( $r['html'], 'https://btc.test/stores/STORE2/invoices' ) );
 
+// A BTCPay invoice links to the merchant's own server.
+$GLOBALS['d_reply'] = function () {
+	return d_resp( 200, array( array( 'id' => 'invBtc1', 'status' => 'Settled', 'amount' => '2.00', 'currency' => 'EUR', 'createdTime' => 1700000000, 'metadata' => array( 'referralCode' => 'D19833', 'type' => 'Coinsnap Bitcoin Voting' ) ) ) );
+};
+$r = d_page();
+d_ok( 'BTCPay settings: the invoice links to the saved server', false !== strpos( $r['html'], 'href="https://btc.test/invoices/invBtc1"' ) && false === strpos( $r['html'], 'coincharge' ) );
+
 // 5. The provider cannot be reached, answers with something that is not JSON, or refuses the key:
 //    the page still renders and says the list could not be loaded.
 $d_load_failed = 'The donations could not be loaded from';
