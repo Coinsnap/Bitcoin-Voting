@@ -256,6 +256,10 @@ class Bitcoin_Voting_Settings{
             $sanitized[$key] = $submitted !== '' ? $submitted : (string) ($stored[$key] ?? '');
         }
 
+        // Every save leaves the same connection keys, also when only the BTCPay URL is stored
+        // ("Generate API key" before the first save). Coinsnap is the provider until one is chosen.
+        $sanitized += ['provider' => 'coinsnap', 'coinsnap_store_id' => '', 'btcpay_store_id' => '', 'btcpay_url' => ''];
+
         // A BTCPay key belongs to one server: a new URL without a new key drops it (6.14).
         $oldUrl = rtrim((string) ($stored['btcpay_url'] ?? ''), '/');
         $newUrl = (string) ($sanitized['btcpay_url'] ?? '');

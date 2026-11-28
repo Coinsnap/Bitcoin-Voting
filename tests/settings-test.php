@@ -100,6 +100,19 @@ foreach ( array(
 	s_ok( "connection check, $s_case: values", $s_data[1] === $s_got );
 }
 
+// 2. "Generate API key" before the first save stores only the BTCPay URL: the saved settings are still complete.
+$s_form = ( new ReflectionClass( 'Bitcoin_Voting_Settings' ) )->newInstanceWithoutConstructor();
+s_settings( null );
+$s_saved = $s_form->sanitize_options( array( 'btcpay_url' => 'https://btc.test', 'btcpay_api_key' => '', 'btcpay_store_id' => '' ) );
+s_ok( 'BTCPay URL only: provider and store IDs are stored too', 'coinsnap' === ( $s_saved['provider'] ?? null ) && '' === ( $s_saved['coinsnap_store_id'] ?? null )
+	&& '' === ( $s_saved['btcpay_store_id'] ?? null ) && 'https://btc.test' === ( $s_saved['btcpay_url'] ?? null ) && '' === ( $s_saved['coinsnap_api_key'] ?? null ) && '' === ( $s_saved['btcpay_api_key'] ?? null ) );
+$s_saved = $s_form->sanitize_options( array() );
+s_ok( 'empty save: all connection keys are stored', array() === array_diff( array( 'provider', 'coinsnap_store_id', 'coinsnap_api_key', 'btcpay_url', 'btcpay_store_id', 'btcpay_api_key' ), array_keys( $s_saved ) ) );
+// A provider that was chosen before stays.
+s_settings( array( 'provider' => 'btcpay', 'btcpay_url' => 'https://btc.test', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ) );
+$s_saved = $s_form->sanitize_options( array( 'btcpay_url' => 'https://btc.test' ) );
+s_ok( 'BTCPay URL only, BTCPay already chosen: provider, store and key stay', 'btcpay' === ( $s_saved['provider'] ?? null ) && 'STORE2' === ( $s_saved['btcpay_store_id'] ?? null ) && 'btcpay-key' === ( $s_saved['btcpay_api_key'] ?? null ) );
+
 echo $GLOBALS['s_fail'] ? $GLOBALS['s_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['s_fail'] ) {
 	exit( 1 );
