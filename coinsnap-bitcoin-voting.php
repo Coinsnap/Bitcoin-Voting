@@ -247,19 +247,17 @@ class Coinsnap_Bitcoin_Voting
         return (($coinsnap_bitcoin_voting_data['provider'] ?? '') === 'btcpay')? 'btcpay' : 'coinsnap';
     }
 
+    // The same settings as the rest of the plugin: a missing value is '', not a PHP warning.
     private function getApiKey() {
-        $coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_api_key']  : $coinsnap_bitcoin_voting_data['coinsnap_api_key'];
+        return Coinsnap_Bitcoin_Voting_Security::config()['api_key'];
     }
     
     private function getStoreId() {
-	$coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_store_id'] : $coinsnap_bitcoin_voting_data['coinsnap_store_id'];
+        return Coinsnap_Bitcoin_Voting_Security::config()['store_id'];
     }
     
     public function getApiUrl() {
-        $coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_url'] : COINSNAP_SERVER_URL;
+        return Coinsnap_Bitcoin_Voting_Security::config()['url'];
     }
     
     public function btcpayApiUrlHandler(){
