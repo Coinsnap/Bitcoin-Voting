@@ -4,7 +4,8 @@
  *   wp eval-file wp-content/plugins/coinsnap-bitcoin-voting/tests/settings-test.php
  *
  * Checks that the plugin reads its connection settings without PHP warnings when they are
- * missing or incomplete.
+ * missing or incomplete, that every save stores the full set of connection keys, and that
+ * settings saved by version 1.3.0 are taken over once without registering a webhook.
  * Nothing leaves the site (pre_http_request answers every request). The plugin's settings
  * and webhook secrets are put back at the end. Still: don't run it on a real site.
  */
@@ -112,6 +113,64 @@ s_ok( 'empty save: all connection keys are stored', array() === array_diff( arra
 s_settings( array( 'provider' => 'btcpay', 'btcpay_url' => 'https://btc.test', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ) );
 $s_saved = $s_form->sanitize_options( array( 'btcpay_url' => 'https://btc.test' ) );
 s_ok( 'BTCPay URL only, BTCPay already chosen: provider, store and key stay', 'btcpay' === ( $s_saved['provider'] ?? null ) && 'STORE2' === ( $s_saved['btcpay_store_id'] ?? null ) && 'btcpay-key' === ( $s_saved['btcpay_api_key'] ?? null ) );
+
+// 3. Settings saved by version 1.3.0 ("payment_provider", "btcpay_host") are copied once to the names this version reads.
+$s_adopt = function () {
+	if ( function_exists( 'coinsnap_bitcoin_voting_adopt_130_settings' ) ) {
+		coinsnap_bitcoin_voting_adopt_130_settings();
+	}
+	wp_cache_delete( 'alloptions', 'options' );
+	return get_option( 'coinsnap_bitcoin_voting_options' );
+};
+$s_notice = function () use ( $s_plugin ) {
+	ob_start();
+	$s_plugin->webhookNotice();
+	return ob_get_clean();
+};
+$s_130 = array(
+	'log_level' => 'error', 'theme' => 'light', 'disable_webhook_verification' => true,
+	'bitcoin_discount_enabled' => false, 'bitcoin_discount_type' => 'percentage', 'bitcoin_discount_value' => 0,
+);
+$s_130_btcpay   = array( 'payment_provider' => 'btcpay', 'coinsnap_api_key' => '', 'coinsnap_store_id' => '', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2', 'btcpay_host' => 'https://btc.test/' ) + $s_130;
+$s_130_coinsnap = array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1', 'btcpay_api_key' => '', 'btcpay_store_id' => '', 'btcpay_host' => '' ) + $s_130;
+update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array() );
+update_option( 'cbv_webhook', array( 'id' => 'old', 'secret' => 'old-secret' ) ); // 1.3.0's webhook: not carried over
+
+s_settings( $s_130_btcpay );
+$GLOBALS['s_calls'] = array();
+$s_new = $s_adopt();
+$s_cfg = Coinsnap_Bitcoin_Voting_Security::config();
+s_ok( '1.3.0 BTCPay: provider and server address are read', array( 'provider' => 'btcpay', 'url' => 'https://btc.test', 'store_id' => 'STORE2', 'api_key' => 'btcpay-key' ) === $s_cfg );
+s_ok( '1.3.0 BTCPay: the 1.3.0 keys and other values stay', $s_130_btcpay === array_intersect_key( $s_new, $s_130_btcpay ) );
+s_ok( '1.3.0 BTCPay: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && '' === Coinsnap_Bitcoin_Voting_Security::get_secret( $s_cfg ) );
+s_ok( '1.3.0 BTCPay: the "Connect webhook" notice is shown', false !== strpos( $s_notice(), 'Connect webhook' ) );
+s_ok( '1.3.0 BTCPay: a second run changes nothing', $s_new === $s_adopt() );
+
+s_settings( $s_130_coinsnap );
+$GLOBALS['s_calls'] = array();
+$s_new = $s_adopt();
+$s_cfg = Coinsnap_Bitcoin_Voting_Security::config();
+s_ok( '1.3.0 Coinsnap: provider, store and key are read', array( 'provider' => 'coinsnap', 'url' => 'https://app.coinsnap.io', 'store_id' => 'STORE1', 'api_key' => 'test-key' ) === $s_cfg );
+s_ok( '1.3.0 Coinsnap: "provider" and "btcpay_url" are stored', 'coinsnap' === ( $s_new['provider'] ?? null ) && '' === ( $s_new['btcpay_url'] ?? null ) );
+s_ok( '1.3.0 Coinsnap: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && '' === Coinsnap_Bitcoin_Voting_Security::get_secret( $s_cfg ) );
+s_ok( '1.3.0 Coinsnap: the "Connect webhook" notice is shown', false !== strpos( $s_notice(), 'Connect webhook' ) );
+
+// A value saved by this version wins over the 1.3.0 keys left beside it.
+$s_mixed = array( 'provider' => 'coinsnap', 'btcpay_url' => '', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ) + $s_130_btcpay;
+s_settings( $s_mixed );
+s_ok( 'saved by this version, 1.3.0 keys beside it: nothing changes', $s_mixed === $s_adopt() );
+$s_mixed = array( 'provider' => 'btcpay', 'btcpay_url' => 'https://other.test' ) + $s_130_btcpay;
+s_settings( $s_mixed );
+s_ok( 'a BTCPay address saved by this version is not replaced', $s_mixed === $s_adopt() );
+
+// Settings that never saw 1.3.0, and no settings at all, are left alone.
+$s_main = array( 'provider' => 'coinsnap', 'theme' => 'light', 'coinsnap_store_id' => 'STORE1', 'btcpay_store_id' => '', 'btcpay_url' => '', 'ngrok_url' => '', 'coinsnap_api_key' => 'test-key', 'btcpay_api_key' => '' );
+s_settings( $s_main );
+s_ok( 'settings saved by this version only: nothing changes', $s_main === $s_adopt() );
+s_settings( null );
+s_ok( 'no settings: none are created', false === $s_adopt() );
+s_ok( "1.3.0's webhook option is left alone", array( 'id' => 'old', 'secret' => 'old-secret' ) === get_option( 'cbv_webhook' ) );
+delete_option( 'cbv_webhook' );
 
 echo $GLOBALS['s_fail'] ? $GLOBALS['s_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['s_fail'] ) {
