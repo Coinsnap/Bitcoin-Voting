@@ -338,6 +338,10 @@ class Coinsnap_Bitcoin_Voting_Security {
         $url = self::webhook_url();
 
         $list = self::api($cfg, 'GET', '/webhooks');
+        if ($cfg['provider'] === 'coinsnap' && $list['code'] === 400 && ($list['body']['message'] ?? '') === 'No webhooks found.') {
+            // Coinsnap's answer for a store without webhooks: an empty list, not an error.
+            $list = ['code' => 200, 'body' => []];
+        }
         if ($list['code'] !== 200 || !is_array($list['body'])) {
             // An API error is never "no webhook": don't create a second one.
             self::log('info', 'webhook list failed');
