@@ -159,10 +159,24 @@ class Coinsnap_Bitcoin_Voting
         $new = (array) $new;
         foreach ($keys as $k) {
             if (($old[$k] ?? '') !== ($new[$k] ?? '')) {
-                Coinsnap_Bitcoin_Voting_Security::register_webhook();
+                if (!Coinsnap_Bitcoin_Voting_Security::register_webhook() && function_exists('add_settings_error')) {
+                    $reason = Coinsnap_Bitcoin_Voting_Security::webhook_error();
+                    if ($reason !== '') {
+                        // settings_errors() prints the message as HTML, so it is escaped here.
+                        add_settings_error('coinsnap_bitcoin_voting_settings', 'webhook_failed',
+                            esc_html(__('Could not connect the webhook.', 'coinsnap-bitcoin-voting') . ' ' . $this->webhookReasonText($reason)), 'error');
+                    }
+                }
                 return;
             }
         }
+    }
+
+    /** "Coinsnap answered: <reason>", for an administrator. */
+    public function webhookReasonText(string $reason): string {
+        $provider = (Coinsnap_Bitcoin_Voting_Security::config()['provider'] === 'btcpay') ? 'BTCPay Server' : 'Coinsnap';
+        /* translators: 1: Coinsnap or BTCPay Server, 2: the reason the provider gave, e.g. "HTTP 400: Webhook URL must be a valid HTTPS URL." */
+        return sprintf(__('%1$s answered: %2$s', 'coinsnap-bitcoin-voting'), $provider, $reason);
     }
 
     public function webhookNotice(){
@@ -214,7 +228,7 @@ class Coinsnap_Bitcoin_Voting
                     }
                 }
             }
-            catch (\Exception $e) {
+            catch (\Throwable $e) {
                 $response = [
                         'result' => false,
                         'message' => __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting')
@@ -255,11 +269,16 @@ class Coinsnap_Bitcoin_Voting
                     $webhookText = $hasWebhook
                         ? __('Webhook: connected', 'coinsnap-bitcoin-voting')
                         : __('Webhook: not connected', 'coinsnap-bitcoin-voting');
+                    $webhookReason = $hasWebhook ? '' : Coinsnap_Bitcoin_Voting_Security::webhook_error();
+                    if ($webhookReason !== '') {
+                        // The settings page's script inserts the message as HTML, so the reason is escaped here.
+                        $webhookText .= '. ' . esc_html($this->webhookReasonText($webhookReason));
+                    }
                     $response = ['result' => $hasWebhook,'message' => $_message_connected.' ('.$connectionData.'). '.$webhookText];
                     $this->sendJsonResponse($response);
                 }
             }
-            catch (\Exception $e) {
+            catch (\Throwable $e) {
                 $response['message'] =  __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting');
             }
 

@@ -16,6 +16,7 @@ class Coinsnap_Bitcoin_Voting_Security {
     const UPGRADED_AT    = 'coinsnap_bitcoin_voting_security_upgraded_at';
     const LEGACY_WINDOW  = DAY_IN_SECONDS;
     const INVOICE_TYPE   = 'Coinsnap Bitcoin Voting';
+    const WEBHOOK_ERROR  = 'coinsnap_bitcoin_voting_webhook_error';
 
     /** The code the browser used to send; the Donations list filters invoices by it. */
     const REFERRAL_CODE  = 'D19833';
@@ -103,7 +104,7 @@ class Coinsnap_Bitcoin_Voting_Security {
     }
 
     /**
-     * @return array{code:int, body:mixed} code 0 = network error
+     * @return array{code:int, body:mixed, error?:string} code 0 = network error
      */
     private static function api(array $cfg, string $method, string $path, ?array $body = null): array {
         $args = ['method' => $method, 'timeout' => 15, 'headers' => self::headers($cfg)];
@@ -112,12 +113,50 @@ class Coinsnap_Bitcoin_Voting_Security {
         }
         $response = wp_remote_request($cfg['url'] . '/api/v1/stores/' . rawurlencode($cfg['store_id']) . $path, $args);
         if (is_wp_error($response)) {
-            return ['code' => 0, 'body' => null];
+            return ['code' => 0, 'body' => null, 'error' => $response->get_error_message()];
         }
         return [
             'code' => (int) wp_remote_retrieve_response_code($response),
             'body' => json_decode((string) wp_remote_retrieve_body($response), true),
         ];
+    }
+
+    /**
+     * Why the API refused, for the log and for an administrator: "HTTP 400: <the API's message>".
+     * Plain text on one line, at most 200 characters of message, never the API key.
+     */
+    public static function api_reason(array $cfg, array $r): string {
+        $body = $r['body'] ?? null;
+        $message = '';
+        if (($r['code'] ?? 0) === 0) {
+            $message = (string) ($r['error'] ?? '');
+        } elseif (is_array($body)) {
+            // Coinsnap: {"message": ...}. BTCPay: {"code": ..., "message": ...} or a list of {"path": ..., "message": ...}.
+            $first = (isset($body[0]) && is_array($body[0])) ? $body[0] : $body;
+            foreach (['message', 'error'] as $key) {
+                if (is_string($first[$key] ?? null) && $first[$key] !== '') {
+                    $message = $first[$key];
+                    break;
+                }
+            }
+        }
+        $message = trim((string) preg_replace('/\s+/', ' ', wp_strip_all_tags($message)));
+        if ($cfg['api_key'] !== '') {
+            $message = str_replace($cfg['api_key'], '***', $message);
+        }
+        if (function_exists('mb_substr')) {
+            $message = mb_substr($message, 0, 200);
+        } else {
+            $message = substr($message, 0, 200);
+        }
+        $status = (($r['code'] ?? 0) === 0) ? 'no connection' : 'HTTP ' . (int) $r['code'];
+        return $message !== '' ? $status . ': ' . $message : $status;
+    }
+
+    /** The reason the last webhook registration failed, for the settings page. '' when it worked. */
+    public static function webhook_error(): string {
+        $reason = get_transient(self::WEBHOOK_ERROR);
+        return is_string($reason) ? $reason : '';
     }
 
     /**
@@ -163,7 +202,7 @@ class Coinsnap_Bitcoin_Voting_Security {
         $r = self::api($cfg, 'POST', '/invoices', $fields);
         $inv = $r['body'];
         if ($r['code'] !== 200 || !is_array($inv) || !is_string($inv['id'] ?? null)) {
-            self::log('info', 'invoice create failed');
+            self::log('info', 'invoice create failed, ' . self::api_reason($cfg, $r));
             return null;
         }
 
@@ -344,7 +383,9 @@ class Coinsnap_Bitcoin_Voting_Security {
         }
         if ($list['code'] !== 200 || !is_array($list['body'])) {
             // An API error is never "no webhook": don't create a second one.
-            self::log('info', 'webhook list failed');
+            $reason = self::api_reason($cfg, $list);
+            self::log('info', 'webhook list failed, ' . $reason);
+            set_transient(self::WEBHOOK_ERROR, $reason, HOUR_IN_SECONDS);
             return false;
         }
         $existingId = '';
@@ -371,11 +412,14 @@ class Coinsnap_Bitcoin_Voting_Security {
             : self::api($cfg, 'POST', '/webhooks', $body);
 
         if ($r['code'] !== 200) {
-            self::log('info', 'webhook register failed');
+            $reason = self::api_reason($cfg, $r);
+            self::log('info', 'webhook register failed, ' . $reason);
+            set_transient(self::WEBHOOK_ERROR, $reason, HOUR_IN_SECONDS);
             return false;
         }
         $id = $existingId !== '' ? $existingId : (string) ($r['body']['id'] ?? '');
         self::save_secret($cfg, $secret, $id);
+        delete_transient(self::WEBHOOK_ERROR);
         return true;
     }
 

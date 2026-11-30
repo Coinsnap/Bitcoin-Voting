@@ -481,7 +481,14 @@ class Bitcoin_Voting_Settings{
             if ($voting_webhook === 'ok') {
                 echo '<div class="notice notice-success"><p>' . esc_html__('Webhook connected.', 'coinsnap-bitcoin-voting') . '</p></div>';
             } elseif ($voting_webhook === 'failed') {
-                echo '<div class="notice notice-error"><p>' . esc_html__('Could not connect the webhook. Check the store ID and API key.', 'coinsnap-bitcoin-voting') . '</p></div>';
+                $voting_webhook_reason = Coinsnap_Bitcoin_Voting_Security::webhook_error();
+                echo '<div class="notice notice-error"><p>' . esc_html__('Could not connect the webhook. Check the store ID and API key.', 'coinsnap-bitcoin-voting');
+                if ($voting_webhook_reason !== '') {
+                    $voting_webhook_provider = (Coinsnap_Bitcoin_Voting_Security::config()['provider'] === 'btcpay') ? 'BTCPay Server' : 'Coinsnap';
+                    /* translators: 1: Coinsnap or BTCPay Server, 2: the reason the provider gave, e.g. "HTTP 400: Webhook URL must be a valid HTTPS URL." */
+                    echo ' ' . esc_html(sprintf(__('%1$s answered: %2$s', 'coinsnap-bitcoin-voting'), $voting_webhook_provider, $voting_webhook_reason));
+                }
+                echo '</p></div>';
             }
             ?>
             <div class="coinsnapConnectionStatus"></div>

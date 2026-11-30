@@ -6,6 +6,9 @@
  * Coinsnap answers GET /stores/{id}/webhooks with 400 {"message":"No webhooks found."} when the
  * store has no webhook yet (a new store). That is an empty list: the plugin must go on and create
  * its webhook. Real API errors (401, 429, 5xx, network, any other 400) must still never create one.
+ * When the API refuses, its own reason is kept for the administrator (plain text, capped) and
+ * logged with the HTTP status; the API key and the webhook secret are never logged, and a buyer
+ * still sees only the generic text.
  * The API is faked with pre_http_request; nothing leaves the site. Settings and webhook secrets
  * are replaced through option filters only (never written).
  */
@@ -111,6 +114,75 @@ $w  = $writes();
 w_ok( 'BTCPay, empty list: one POST to the saved server', true === $ok && 1 === count( $w ) && 'POST' === $w[0][0] && 'https://btc.test/api/v1/stores/STORE2/webhooks' === $w[0][1] );
 $ok = $w_try( array( 400, array( 'message' => 'No webhooks found.' ) ), null, 'btcpay' );
 w_ok( 'BTCPay, 400: not registered, nothing created', false === $ok && array() === $writes() );
+
+// 5. When the API refuses, its reason is kept for the administrator and logged with the HTTP status.
+//    The log goes to a file of its own for this part; the reason transient is put back at the end.
+$w_saved_error = get_transient( 'coinsnap_bitcoin_voting_webhook_error' );
+$w_log         = tempnam( sys_get_temp_dir(), 'vtlog' );
+$w_old_log     = ini_set( 'error_log', $w_log );
+register_shutdown_function( function () use ( $w_saved_error, $w_log, $w_old_log ) {
+	false === $w_saved_error ? delete_transient( 'coinsnap_bitcoin_voting_webhook_error' ) : set_transient( 'coinsnap_bitcoin_voting_webhook_error', $w_saved_error, HOUR_IN_SECONDS );
+	ini_set( 'error_log', (string) $w_old_log );
+	@unlink( $w_log );
+} );
+$w_reason = function () use ( $sec ) {
+	return method_exists( $sec, 'webhook_error' ) ? $sec::webhook_error() : '';
+};
+$w_empty = array( 400, array( 'message' => 'No webhooks found.' ) );
+$w_long  = str_repeat( 'x', 500 );
+foreach ( array(
+	'not HTTPS'       => array( $w_empty, array( 400, array( 'message' => 'Webhook URL must be a valid HTTPS URL.', 'field' => 'url' ) ), 'HTTP 400: Webhook URL must be a valid HTTPS URL.' ),
+	'webhook limit'   => array( $w_empty, array( 403, array( 'message' => 'This store has reached its webhook limit.' ) ), 'HTTP 403: This store has reached its webhook limit.' ),
+	'rate limit'      => array( $w_empty, array( 429, array( 'message' => 'Too many requests', 'code' => 'rate_limited' ) ), 'HTTP 429: Too many requests' ),
+	'no message'      => array( $w_empty, array( 500, '<html>Bad Gateway</html>' ), 'HTTP 500' ),
+	'network error'   => array( $w_empty, 'down', 'no connection: cURL error 28: Operation timed out' ),
+	'HTML in message' => array( $w_empty, array( 400, array( 'message' => "Bad <b>URL</b>\n<script>alert(1)</script> here" ) ), 'HTTP 400: Bad URL here' ),
+	'long message'    => array( $w_empty, array( 400, array( 'message' => $w_long ) ), 'HTTP 400: ' . str_repeat( 'x', 200 ) ),
+	'key in message'  => array( $w_empty, array( 400, array( 'message' => 'Key test-key-1234 is not allowed.' ) ), 'HTTP 400: Key *** is not allowed.' ),
+	'list refused'    => array( array( 401, array( 'message' => 'Unauthorized' ) ), null, 'HTTP 401: Unauthorized' ),
+) as $w_case => $w_data ) {
+	delete_transient( 'coinsnap_bitcoin_voting_webhook_error' );
+	$ok = $w_try( $w_data[0], $w_data[1] );
+	w_ok( "refused ($w_case): not registered, reason kept as \"{$w_data[2]}\"", false === $ok && $w_data[2] === $w_reason() && '' === $sec::get_secret( $sec::config() ) );
+}
+$ok = $w_try( array( 200, array() ), array( 422, array( array( 'path' => 'url', 'message' => 'The url field is required.' ) ) ), 'btcpay' );
+w_ok( 'refused (BTCPay validation list): reason is the first message', false === $ok && 'HTTP 422: The url field is required.' === $w_reason() );
+$ok = $w_try( array( 200, array() ), array( 403, array( 'code' => 'missing-permission', 'message' => 'Insufficient API Permissions.' ) ), 'btcpay' );
+w_ok( 'refused (BTCPay create): reason kept', false === $ok && 'HTTP 403: Insufficient API Permissions.' === $w_reason() );
+
+$ok = $w_try( $w_empty );
+w_ok( 'registered after a failure: the reason is cleared', true === $ok && '' === $w_reason() );
+
+// The log has the status and the message, and never the API key or the webhook secret.
+$w_try( $w_empty, array( 403, array( 'message' => 'This store has reached its webhook limit.' ) ) );
+$w_sent   = $writes();
+$w_secret = (string) ( $w_sent[0][2]['secret'] ?? 'no-secret-sent' );
+$w_logged = (string) file_get_contents( $w_log );
+w_ok( 'log: status and message of the refusal', false !== strpos( $w_logged, 'webhook register failed, HTTP 403: This store has reached its webhook limit.' ) && false !== strpos( $w_logged, 'webhook list failed, HTTP 401: Unauthorized' ) );
+w_ok( 'log: no API key, no webhook secret', false === strpos( $w_logged, 'test-key-1234' ) && false === strpos( $w_logged, 'btcpay-key-1234' ) && false === strpos( $w_logged, $w_secret ) );
+
+// A refused invoice: the buyer gets the same generic text as before, the log gets the reason.
+$w_poll = wp_insert_post( array( 'post_type' => 'coinsnap-polls', 'post_status' => 'publish', 'post_title' => 'Reason test poll' ) );
+foreach ( array( 'active' => '1', 'amount' => '100', 'currency' => 'SATS', 'option_1' => 'A', 'option_2' => 'B' ) as $k => $v ) {
+	update_post_meta( $w_poll, '_coinsnap_bitcoin_voting_polls_' . $k, $v );
+}
+$GLOBALS['w_provider'] = 'coinsnap';
+$GLOBALS['w_secrets']  = array( 'coinsnap:STORE1' => array( 'secret' => 'kept-secret', 'webhook_id' => '101' ) );
+add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
+	if ( 'https://app.coinsnap.io/api/v1/stores/STORE1/invoices' === $url ) {
+		return w_resp( 422, array( 'success' => false, 'message' => 'Amount is below the minimum of this store.' ) );
+	}
+	return $pre;
+}, 2, 3 );
+$w_req = new WP_REST_Request( 'POST', '/coinsnap-bitcoin-voting/v1/invoice' );
+$w_req->set_header( 'Content-Type', 'application/json' );
+$w_req->set_body( wp_json_encode( array( 'poll_id' => $w_poll, 'option_id' => 1, 'page_url' => home_url( '/' ) ) ) );
+$w_res    = rest_do_request( $w_req );
+$w_public = wp_json_encode( $w_res->get_data() );
+wp_delete_post( $w_poll, true );
+$w_logged = (string) file_get_contents( $w_log );
+w_ok( 'refused invoice: the buyer sees only the generic text', 503 === $w_res->get_status() && false !== strpos( $w_public, 'The payment could not be created. Please try again later.' ) && false === strpos( $w_public, 'below the minimum' ) && false === strpos( $w_public, '422' ) );
+w_ok( 'refused invoice: the log has the status and the message', false !== strpos( $w_logged, 'invoice create failed, HTTP 422: Amount is below the minimum of this store.' ) );
 
 echo $GLOBALS['w_fail'] ? $GLOBALS['w_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['w_fail'] ) {
