@@ -18,3 +18,4 @@ foreach ([
 }
 delete_transient('coinsnap_bitcoin_voting_btcpay_state');
 delete_transient('coinsnap_bitcoin_voting_rates');
+delete_transient('coinsnap_bitcoin_voting_webhook_error');
