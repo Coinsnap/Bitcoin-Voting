@@ -84,7 +84,34 @@ function coinsnap_bitcoin_voting_create_voting_payments_table(){
     update_option('coinsnap_bitcoin_voting_db_version', COINSNAP_BITCOIN_VOTING_DB_VERSION, false);
 }
 
+/**
+ * Version 1.3.0 saved the provider as "payment_provider" and the BTCPay address as
+ * "btcpay_host". Copy them to the names this version reads, once: a value saved under
+ * this version's name is never replaced, and the 1.3.0 keys stay where they are.
+ * The webhook is not carried over; the admin notice asks the merchant to connect it.
+ */
+function coinsnap_bitcoin_voting_adopt_130_settings(){
+    $stored = get_option('coinsnap_bitcoin_voting_options');
+    if (!is_array($stored)) {
+        return;
+    }
+    $settings = $stored;
+    if (!isset($stored['provider']) && isset($stored['payment_provider'])) {
+        $settings['provider'] = ($stored['payment_provider'] === 'btcpay') ? 'btcpay' : 'coinsnap';
+    }
+    if (!isset($stored['btcpay_url']) && isset($stored['btcpay_host']) && is_string($stored['btcpay_host'])) {
+        $settings['btcpay_url'] = rtrim(esc_url_raw($stored['btcpay_host']), '/');
+    }
+    if ($settings === $stored) {
+        return;
+    }
+    Coinsnap_Bitcoin_Voting::$adoptingSettings = true;
+    update_option('coinsnap_bitcoin_voting_options', $settings);
+    Coinsnap_Bitcoin_Voting::$adoptingSettings = false;
+}
+
 add_action('plugins_loaded', function () {
+    coinsnap_bitcoin_voting_adopt_130_settings();
     if (get_option('coinsnap_bitcoin_voting_db_version') !== COINSNAP_BITCOIN_VOTING_DB_VERSION) {
         coinsnap_bitcoin_voting_create_voting_payments_table();
     }
@@ -92,6 +119,9 @@ add_action('plugins_loaded', function () {
 
 class Coinsnap_Bitcoin_Voting
 {
+    /** True while settings from version 1.3.0 are copied: that write must not register a webhook. */
+    public static $adoptingSettings = false;
+
     public function __construct()
     {
         add_action('wp_enqueue_scripts', [$this, 'coinsnap_bitcoin_voting_enqueue_scripts']);
@@ -121,7 +151,7 @@ class Coinsnap_Bitcoin_Voting
     }
 
     public function credentialsChanged($old, $new){
-        if (!current_user_can('manage_options')) {
+        if (self::$adoptingSettings || !current_user_can('manage_options')) {
             return;
         }
         $keys = ['provider', 'coinsnap_store_id', 'coinsnap_api_key', 'btcpay_url', 'btcpay_store_id', 'btcpay_api_key', 'ngrok_url'];
@@ -247,19 +277,17 @@ class Coinsnap_Bitcoin_Voting
         return (($coinsnap_bitcoin_voting_data['provider'] ?? '') === 'btcpay')? 'btcpay' : 'coinsnap';
     }
 
+    // The same settings as the rest of the plugin: a missing value is '', not a PHP warning.
     private function getApiKey() {
-        $coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_api_key']  : $coinsnap_bitcoin_voting_data['coinsnap_api_key'];
+        return Coinsnap_Bitcoin_Voting_Security::config()['api_key'];
     }
     
     private function getStoreId() {
-	$coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_store_id'] : $coinsnap_bitcoin_voting_data['coinsnap_store_id'];
+        return Coinsnap_Bitcoin_Voting_Security::config()['store_id'];
     }
     
     public function getApiUrl() {
-        $coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        return ($this->getPaymentProvider() === 'btcpay')? $coinsnap_bitcoin_voting_data['btcpay_url'] : COINSNAP_SERVER_URL;
+        return Coinsnap_Bitcoin_Voting_Security::config()['url'];
     }
     
     public function btcpayApiUrlHandler(){
