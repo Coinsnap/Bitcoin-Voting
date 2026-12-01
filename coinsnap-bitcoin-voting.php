@@ -21,10 +21,54 @@ if(!defined( 'COINSNAP_BITCOIN_VOTING_REFERRAL_CODE' ) ) { define( 'COINSNAP_BIT
 if(!defined( 'COINSNAP_BITCOIN_VOTING_VERSION' ) ) { define( 'COINSNAP_BITCOIN_VOTING_VERSION', '1.2.3' );}
 if(!defined( 'COINSNAP_BITCOIN_VOTING_PHP_VERSION' ) ) { define( 'COINSNAP_BITCOIN_VOTING_PHP_VERSION', '8.0' );}
 if(!defined( 'COINSNAP_BITCOIN_VOTING_PLUGIN_DIR' ) ){ define('COINSNAP_BITCOIN_VOTING_PLUGIN_DIR',plugin_dir_url(__FILE__));}
+if(!defined( 'COINSNAP_BITCOIN_VOTING_PLUGIN_PATH' ) ){ define('COINSNAP_BITCOIN_VOTING_PLUGIN_PATH',plugin_dir_path(__FILE__));}
 if(!defined('COINSNAP_CURRENCIES')){define( 'COINSNAP_CURRENCIES', array("EUR","USD","SATS","BTC","CAD","JPY","GBP","CHF","RUB") );}
 if(!defined('COINSNAP_SERVER_URL')){define( 'COINSNAP_SERVER_URL', 'https://app.coinsnap.io' );}
 if(!defined('COINSNAP_API_PATH')){define( 'COINSNAP_API_PATH', '/api/v1/');}
 if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );}
+
+// Shared Coinsnap core library (namespace CoinsnapCore): settings page, admin styles, log files.
+// Payments do not go through it: invoices, webhooks and the paid check are in
+// includes/class-coinsnap-bitcoin-voting-security.php.
+require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap-core/coinsnap-core.php';
+
+/**
+ * This plugin's configuration for the shared core.
+ */
+function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance {
+    static $inst = null;
+    if (null === $inst) {
+        $inst = new \CoinsnapCore\PluginInstance([
+            'plugin_name'              => 'Coinsnap Bitcoin Voting',
+            'option_key'               => 'coinsnap_bitcoin_voting_options',
+            'webhook_key'              => 'cbv_webhook',
+            'rest_namespace'           => 'coinsnap-bitcoin-voting/v1',
+            'table_suffix'             => 'voting_payments',
+            'referral_code'            => COINSNAP_BITCOIN_VOTING_REFERRAL_CODE,
+            'text_domain'              => 'coinsnap-bitcoin-voting',
+            'log_dir_name'             => 'cbv-logs',
+            'log_file_name'            => 'cbv.log',
+            'btcpay_callback_endpoint' => 'voting-btcpay-settings-callback',
+            'btcpay_app_name'          => 'CoinsnapBitcoinVoting',
+            'menu_slug'                => 'coinsnap-bitcoin-voting',
+            'plugin_url'               => COINSNAP_BITCOIN_VOTING_PLUGIN_DIR,
+            'plugin_dir'               => COINSNAP_BITCOIN_VOTING_PLUGIN_PATH,
+            'plugin_icon_url'          => COINSNAP_BITCOIN_VOTING_PLUGIN_DIR . 'assets/images/bitcoin.svg',
+        ]);
+    }
+    return $inst;
+}
+
+/**
+ * Only one copy of the shared core runs per site: the first Coinsnap plugin that loads brings its
+ * own. A copy older than 1.1.0 prints the saved API keys into the settings page, so the settings
+ * page is not shown with it (see Coinsnap_Bitcoin_Voting_Settings).
+ */
+function coinsnap_bitcoin_voting_core_ok(): bool {
+    return defined('COINSNAP_CORE_VERSION')
+        && version_compare((string) COINSNAP_CORE_VERSION, '1.1.0', '>=')
+        && method_exists('\\CoinsnapCore\\Rest\\WebhookHelper', 'check_request');
+}
 
 // Plugin settings
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-security.php';
