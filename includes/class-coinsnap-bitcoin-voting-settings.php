@@ -17,7 +17,7 @@ class Coinsnap_Bitcoin_Voting_Settings {
     private $donation_list;
 
     public function __construct(){
-        $this->donation_list = new Bitcoin_Donation_List();
+        $this->donation_list = new Coinsnap_Bitcoin_Voting_Donation_List();
 
         add_action('admin_menu', [$this, 'coinsnap_bitcoin_voting_add_admin_menu']);
         add_action('admin_init', [$this, 'register_settings']);
@@ -46,8 +46,8 @@ class Coinsnap_Bitcoin_Voting_Settings {
 
         add_submenu_page(
             'coinsnap-bitcoin-voting',
-            'Donations',
-            'Donations',
+            'Transactions',
+            'Transactions',
             'manage_options',
             'coinsnap-bitcoin-voting-donation-list',
             [$this->donation_list, 'render_donations_page']
