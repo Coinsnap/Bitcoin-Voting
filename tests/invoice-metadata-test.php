@@ -29,6 +29,10 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	if ( false !== strpos( $url, 'api.coingecko.com' ) ) {
 		return t_resp( 200, array( 'rates' => array( 'btc' => array( 'value' => 1 ), 'eur' => array( 'value' => 50000 ) ) ) );
 	}
+	if ( 'https://btc.test/api/v1/api-keys/current' === $url ) {
+		// Saving a BTCPay key asks BTCPay what the key may do: a key limited to the configured store.
+		return t_resp( 200, array( 'permissions' => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2' ) ) );
+	}
 	if ( preg_match( '#/payment-methods$#', $url ) && false === strpos( $url, '/invoices/' ) ) {
 		return t_resp( 200, array( array( 'enabled' => true, 'paymentMethodId' => 'BTC-LN' ) ) );
 	}
@@ -68,10 +72,10 @@ foreach ( array(
 foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	$store = 'btcpay' === $provider ? 'STORE2' : 'STORE1';
 	update_option( 'coinsnap_bitcoin_voting_options', array(
-		'provider'          => $provider,
+		'payment_provider' => $provider,
 		'coinsnap_api_key'  => 'test-key',
 		'coinsnap_store_id' => 'STORE1',
-		'btcpay_url'        => 'https://btc.test',
+		'btcpay_host'       => 'https://btc.test',
 		'btcpay_api_key'    => 'test-key',
 		'btcpay_store_id'   => 'STORE2',
 	) );

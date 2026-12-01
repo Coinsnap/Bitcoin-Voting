@@ -32,7 +32,7 @@ function w_resp( $code, $body ) {
 }
 
 add_filter( 'pre_option_coinsnap_bitcoin_voting_options', function () {
-	return array( 'provider' => $GLOBALS['w_provider'], 'coinsnap_api_key' => 'test-key-1234', 'coinsnap_store_id' => 'STORE1', 'btcpay_url' => 'https://btc.test', 'btcpay_api_key' => 'btcpay-key-1234', 'btcpay_store_id' => 'STORE2' );
+	return array( 'payment_provider' => $GLOBALS['w_provider'], 'coinsnap_api_key' => 'test-key-1234', 'coinsnap_store_id' => 'STORE1', 'btcpay_host' => 'https://btc.test', 'btcpay_api_key' => 'btcpay-key-1234', 'btcpay_store_id' => 'STORE2' );
 } );
 // Secrets stay in memory: reads come from the global, writes go to it and never reach the database.
 add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook_secrets', function () {
