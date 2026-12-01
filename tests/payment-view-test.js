@@ -1,6 +1,17 @@
 // What the payment popup shows for an invoice. Run: node tests/payment-view-test.js
 const assert = require('assert');
-const { votingPaymentView } = require('../assets/js/shared.js');
+const { votingPaymentView, votingRestUrl } = require('../assets/js/shared.js');
+
+// The REST addresses come from the page data; a page cached from version 1.3.0 only has rest_url.
+global.Coinsnap_Bitcoin_Voting_sharedData = { invoiceUrl: 'https://shop.test/wp-json/coinsnap-bitcoin-voting/v1/invoice' };
+assert.strictEqual(votingRestUrl('invoiceUrl', 'coinsnap-bitcoin-voting/v1/invoice'), 'https://shop.test/wp-json/coinsnap-bitcoin-voting/v1/invoice', 'address from the page data');
+global.Coinsnap_Bitcoin_Voting_sharedData = { provider: 'coinsnap', nonce: 'x', rest_url: 'https://shop.test/wp-json/', confirmation_url: '' };
+assert.strictEqual(votingRestUrl('invoiceUrl', 'coinsnap-bitcoin-voting/v1/invoice'), 'https://shop.test/wp-json/coinsnap-bitcoin-voting/v1/invoice', 'page cached from 1.3.0: built from rest_url');
+assert.strictEqual(votingRestUrl('statusUrl', 'voting/v1/check-payment-status/'), 'https://shop.test/wp-json/voting/v1/check-payment-status/', 'page cached from 1.3.0: status address');
+global.Coinsnap_Bitcoin_Voting_sharedData = { rest_url: 'https://shop.test/index.php?rest_route=/' };
+assert.strictEqual(votingRestUrl('resultsUrl', 'voting/v1/voting_results/'), 'https://shop.test/index.php?rest_route=/voting/v1/voting_results/', 'plain permalinks');
+delete global.Coinsnap_Bitcoin_Voting_sharedData;
+assert.strictEqual(votingRestUrl('resultsUrl', 'voting/v1/voting_results/'), '/wp-json/voting/v1/voting_results/', 'no page data at all');
 
 const onchainOnly = {
     lightningInvoice: '',

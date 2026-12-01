@@ -30,13 +30,27 @@ async function generateQRCodeDataURL(text) {
 }
 
 /*
+ * The plugin's public REST addresses, printed by the server with the page. A page that a cache kept
+ * from version 1.3.0 has only "rest_url" in its data; the address is then built from that, so the
+ * poll keeps working until the cache is refreshed.
+ */
+const votingRestUrl = (key, path) => {
+    const data = (typeof Coinsnap_Bitcoin_Voting_sharedData !== 'undefined' && Coinsnap_Bitcoin_Voting_sharedData) || {};
+    if (data[key]) {
+        return data[key];
+    }
+    const base = (typeof data.rest_url === 'string' && data.rest_url) ? data.rest_url : '/wp-json/';
+    return base + (base.indexOf('?') === -1 && base.slice(-1) !== '/' ? '/' : '') + path;
+};
+
+/*
  * The server creates the invoice. The browser sends only the poll ID, the
  * option and the donor's form fields; it never sees an API key, and the price
  * comes from the poll's settings on the server.
  */
 const createVotingInvoice = async (pollId, optionId, donor) => {
     try {
-        const response = await fetch(Coinsnap_Bitcoin_Voting_sharedData.invoiceUrl, {
+        const response = await fetch(votingRestUrl('invoiceUrl', 'coinsnap-bitcoin-voting/v1/invoice'), {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
@@ -89,11 +103,15 @@ const votingPaymentView = (res) => {
 };
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { votingPaymentView };
+    module.exports = { votingPaymentView, votingRestUrl };
 }
 
+// An element may be missing in a page that a cache kept from an older version: skip it.
 const hideVotingElementById = (id, prefix = '', sufix = '') => {
-    document.getElementById(`${prefix}${id}${sufix}`).style.display = 'none'
+    const element = document.getElementById(`${prefix}${id}${sufix}`);
+    if (element) {
+        element.style.display = 'none';
+    }
 }
 const hideVotingElementsById = (ids, prefix = '', sufix = '') => {
     ids.forEach(id => {
@@ -101,7 +119,10 @@ const hideVotingElementsById = (ids, prefix = '', sufix = '') => {
     })
 };
 const showVotingElementById = (id, display, prefix = '', sufix = '') => {
-    document.getElementById(`${prefix}${id}${sufix}`).style.display = display;
+    const element = document.getElementById(`${prefix}${id}${sufix}`);
+    if (element) {
+        element.style.display = display;
+    }
 };
 const showVotingElementsById = (ids, display, prefix = '', sufix = '') => {
     ids.forEach(id => {

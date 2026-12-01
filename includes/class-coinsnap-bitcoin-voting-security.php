@@ -32,13 +32,19 @@ class Coinsnap_Bitcoin_Voting_Security {
      * Configuration
      * ------------------------------------------------------------------- */
 
+    /**
+     * The connection settings. The provider is stored as "payment_provider" and the BTCPay Server
+     * address as "btcpay_host" (the names of the shared core's settings page and of version 1.3.0);
+     * "provider" and "btcpay_url" are the names of versions up to 1.2.3, read only while the new ones are missing.
+     */
     public static function config(): array {
         $o = (array) get_option(self::OPTIONS, []);
-        $provider = (($o['provider'] ?? '') === 'btcpay') ? 'btcpay' : 'coinsnap';
+        $provider = (($o['payment_provider'] ?? $o['provider'] ?? '') === 'btcpay') ? 'btcpay' : 'coinsnap';
         if ($provider === 'btcpay') {
+            $host = $o['btcpay_host'] ?? $o['btcpay_url'] ?? '';
             return [
                 'provider' => 'btcpay',
-                'url'      => rtrim((string) ($o['btcpay_url'] ?? ''), '/'),
+                'url'      => rtrim(is_string($host) ? $host : '', '/'),
                 'store_id' => (string) ($o['btcpay_store_id'] ?? ''),
                 'api_key'  => (string) ($o['btcpay_api_key'] ?? ''),
             ];
@@ -66,6 +72,11 @@ class Coinsnap_Bitcoin_Voting_Security {
         return rtrim(home_url('/'), '/') . '/' . $path;
     }
 
+    /** The webhook address version 1.3.0 registered at the provider. No route ever answered there. */
+    public static function webhook_url_130(string $provider): string {
+        return rtrim(home_url('/'), '/') . '/wp-json/voting/v1/webhook/' . ($provider === 'btcpay' ? 'btcpay' : 'coinsnap');
+    }
+
     /* ---------------------------------------------------------------------
      * Webhook secrets: one per provider and store, under this plugin's own name (1, 6.4)
      * ------------------------------------------------------------------- */
@@ -78,6 +89,14 @@ class Coinsnap_Bitcoin_Voting_Security {
         $all = get_option(self::SECRETS_OPTION, []);
         $key = self::secret_key($cfg['provider'], $cfg['store_id']);
         return (is_array($all) && isset($all[$key]['secret']) && is_string($all[$key]['secret'])) ? $all[$key]['secret'] : '';
+    }
+
+    /** The provider's ID of the connected webhook, '' if there is none. Not a secret. */
+    public static function webhook_id(): string {
+        $cfg = self::config();
+        $all = get_option(self::SECRETS_OPTION, []);
+        $key = self::secret_key($cfg['provider'], $cfg['store_id']);
+        return (is_array($all) && isset($all[$key]['webhook_id'])) ? (string) $all[$key]['webhook_id'] : '';
     }
 
     private static function save_secret(array $cfg, string $secret, string $webhookId): void {
@@ -389,10 +408,25 @@ class Coinsnap_Bitcoin_Voting_Security {
             return false;
         }
         $existingId = '';
+        $oldIds = [];
+        $oldUrl = self::webhook_url_130($cfg['provider']);
         foreach ($list['body'] as $wh) {
-            if (is_array($wh) && ($wh['url'] ?? '') === $url) {
+            if (!is_array($wh)) {
+                continue;
+            }
+            if ($existingId === '' && ($wh['url'] ?? '') === $url) {
                 $existingId = (string) ($wh['id'] ?? '');
-                break;
+            } elseif (($wh['url'] ?? '') === $oldUrl && is_scalar($wh['id'] ?? null) && (string) $wh['id'] !== '') {
+                $oldIds[] = (string) $wh['id'];
+            }
+        }
+
+        // Version 1.3.0 registered a webhook for an address of this site that never existed. It only
+        // takes one of the store's few webhook slots: delete it first, then create ours (6.15).
+        foreach ($oldIds as $oldId) {
+            $deleted = self::api($cfg, 'DELETE', '/webhooks/' . rawurlencode($oldId));
+            if (!in_array($deleted['code'], [200, 204, 404], true)) {
+                self::log('info', 'old webhook not removed, ' . self::api_reason($cfg, $deleted));
             }
         }
 
@@ -571,8 +605,32 @@ class Coinsnap_Bitcoin_Voting_Security {
             return;
         }
         $id = substr((string) preg_replace('/[^A-Za-z0-9_-]/', '', $invoiceId), 0, 64);
+        $line = sprintf('%s webhook reason=%s invoice=%s', strtoupper($level), $reason, $id !== '' ? $id : '-');
         // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-        error_log(sprintf('[coinsnap-bitcoin-voting] %s webhook reason=%s invoice=%s', strtoupper($level), $reason, $id !== '' ? $id : '-'));
+        error_log('[coinsnap-bitcoin-voting] ' . $line);
+
+        // The same line in the plugin's own log file (Logs page): security lines always, the rest from log level "Info".
+        $logger = self::logger();
+        if ($logger !== null) {
+            if ($level === 'security') {
+                $logger->error($line);
+            } else {
+                $logger->info($line);
+            }
+        }
+    }
+
+    /**
+     * The plugin's log file, kept by the shared core in uploads/cbv-logs (the directory of version 1.3.0)
+     * under a random name, with the log level from the settings. Null when the core can't be used.
+     */
+    public static function logger(): ?\CoinsnapCore\Util\Logger {
+        static $logger = null;
+        if ($logger === null && function_exists('coinsnap_bitcoin_voting_core_ok') && coinsnap_bitcoin_voting_core_ok()) {
+            $o = (array) get_option(self::OPTIONS, []);
+            $logger = new \CoinsnapCore\Util\Logger('cbv-logs', 'cbv.log', is_string($o['log_level'] ?? null) ? $o['log_level'] : 'error');
+        }
+        return $logger;
     }
 
     private static function security_log_allowed(): bool {

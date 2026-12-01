@@ -52,7 +52,7 @@ register_shutdown_function( function () use ( $f_keep, $table ) {
 	}
 	foreach ( array_merge( array_keys( $GLOBALS['f_invoices'] ), array( 'notOurs123' ) ) as $inv ) {
 		delete_transient( 'coinsnap_bitcoin_voting_chk_' . md5( $inv ) );
-		foreach ( get_posts( array( 'post_type' => 'coinsnap-voting-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) ) as $pid ) {
+		foreach ( get_posts( array( 'post_type' => 'coinsnap-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) ) as $pid ) {
 			wp_delete_post( $pid, true );
 		}
 	}
@@ -112,7 +112,7 @@ function f_reset_rates() {
 	$GLOBALS['f_calls']['rates'] = 0;
 }
 
-update_option( 'coinsnap_bitcoin_voting_options', array( 'provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ) );
+update_option( 'coinsnap_bitcoin_voting_options', array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ) );
 update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array() ); // no webhook registered
 $cfg  = Coinsnap_Bitcoin_Voting_Security::config();
 $sats = f_poll( 'SATS', 600 );
@@ -166,7 +166,7 @@ if ( method_exists( 'Coinsnap_Bitcoin_Voting_Security', 'bip21' ) ) {
 $count = function ( $inv ) use ( $wpdb, $table ) {
 	return array(
 		(string) $wpdb->get_var( $wpdb->prepare( "SELECT status FROM {$table} WHERE payment_id = %s", $inv ) ),
-		count( get_posts( array( 'post_type' => 'coinsnap-voting-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) ) ),
+		count( get_posts( array( 'post_type' => 'coinsnap-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) ) ),
 	);
 };
 f_ok( 'unpaid invoice stays pending', 'pending' === f_status( $id ) && array( 'pending', 0 ) === $count( $id ) );
