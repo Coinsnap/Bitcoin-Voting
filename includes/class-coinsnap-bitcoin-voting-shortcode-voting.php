@@ -136,7 +136,7 @@ class Coinsnap_Bitcoin_Voting_Shortcode_Voting {
             // The same price check the server uses when it creates the invoice.
             $checkInvoice = Coinsnap_Bitcoin_Voting_Security::poll_price($poll_id, Coinsnap_Bitcoin_Voting_Security::config());
         ?>
-            <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form <?php echo esc_attr($theme_class);?>" data-poll-id="<?php echo esc_attr($poll_id);?>"
+            <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form <?php echo esc_attr($theme_class);?>" data-poll-id="<?php echo esc_attr($poll_id);?>" data-poll-title="<?php echo esc_attr($title ?: 'Coinsnap Bitcoin Voting'); ?>"
                 data-poll-amountfiat="<?php echo esc_attr($amount ?: '0'); ?>" data-poll-amount="<?php if($checkInvoice['result']){ echo esc_attr($checkInvoice['sats']); } ?>" data-poll-currency="<?php echo esc_attr($currency); ?>"
                 data-one-vote="<?php echo esc_attr($one_vote) ?>" data-donor-info="<?php echo esc_attr($collect_donor_info) ?> ">
 
@@ -155,9 +155,16 @@ class Coinsnap_Bitcoin_Voting_Shortcode_Voting {
                             };
                         }?>
                         <div class="poll-total-votes">
-                            <button id="check-results<?php echo esc_html($poll_id);?>" data-poll-id="<?php echo esc_html($poll_id);?>" class="check-results"><?php echo esc_html__('Check results','coinsnap-bitcoin-voting');?></button>
+                            <button id="cbv-check-results<?php echo esc_html($poll_id);?>" data-poll-id="<?php echo esc_html($poll_id);?>" class="cbv-check-results"><?php echo esc_html__('Check results','coinsnap-bitcoin-voting');?></button>
                             <div class="end-text"><?php echo esc_html__('Ends in:','coinsnap-bitcoin-voting');?> <?php echo esc_html($time_until_end); ?></div>
                         </div>
+
+                        <?php if($checkInvoice['result']): ?>
+                        <div class="poll-payment-info">
+                            <p class="payment-amount"><?php echo esc_html($amount . ' ' . $currency); ?></p>
+                            <p class="payment-note"><?php echo esc_html__('to cast your vote', 'coinsnap-bitcoin-voting'); ?></p>
+                        </div>
+                        <?php endif; ?>
 
                     </div><?php
                     

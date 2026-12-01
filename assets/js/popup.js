@@ -156,7 +156,7 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
             retryId = res.id
 
             const checkPaymentStatus = () => {
-                fetch(`${Coinsnap_Bitcoin_Voting_sharedData.statusUrl}${encodeURIComponent(res.id)}`)
+                fetch(`${votingRestUrl('statusUrl', 'voting/v1/check-payment-status/')}${encodeURIComponent(res.id)}`)
                     .then(response => response.json())
                     .then(data => {
                         const qrContainer = document.getElementById(`coinsnap-bitcoin-voting-qr-container${pollId}`);
@@ -175,10 +175,10 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
                             }
                             setTimeout(() => {
                                 resetPopup(pollId);
-                                document.getElementById(`check-results${pollId}`).click();
+                                document.getElementById(`cbv-check-results${pollId}`)?.click();
                             }, 2000);
                             setTimeout(() => {
-                                document.getElementById(`return-button${pollId}`).click();
+                                document.getElementById(`return-button${pollId}`)?.click();
                             }, 7000);
 
 

@@ -27,10 +27,7 @@ jQuery(document).ready(function($) {
         
 
         const fetchResultsFromDb = (pollId, votingForm) => {
-            const resultsUrl = (typeof Coinsnap_Bitcoin_Voting_sharedData !== 'undefined' && Coinsnap_Bitcoin_Voting_sharedData.resultsUrl)
-                ? Coinsnap_Bitcoin_Voting_sharedData.resultsUrl
-                : '/wp-json/voting/v1/voting_results/';
-            fetch(`${resultsUrl}${encodeURIComponent(pollId)}`)
+            fetch(`${votingRestUrl('resultsUrl', 'voting/v1/voting_results/')}${encodeURIComponent(pollId)}`)
                 .then(response => response.json())
                 .then(data => {
                     // The server returns only the number of votes per option.
@@ -46,18 +43,28 @@ jQuery(document).ready(function($) {
                     const maxVote = Math.max(...Object.values(votes));
                     const maxVoteOption = Object.keys(votes).find(key => votes[key] === maxVote);
 
-                    votingForm.querySelector(`.voting-progress-bar[data-option='${maxVoteOption}']`).style['background-color'] = '#f7a70a';
+                    const maxBar = votingForm.querySelector(`.voting-progress-bar[data-option='${maxVoteOption}']`);
+                    if (maxBar) {
+                        maxBar.style['background-color'] = '#f7a70a';
+                    }
                     document.getElementById(`total-votes${pollId}`).textContent = `${votesLen}`;
 
                     Object.keys(votes).forEach(opt => {
                         let percentage = votesLen > 0 ? (votes[opt] / votesLen) * 100 : 0;
                         if (percentage > 0) {
                             const percentageSpan = votingForm.querySelector(`.voting-progress-percentage[data-option='${opt}']`);
-
-                            percentageSpan.textContent = percentage.toFixed(1) + "%";
+                            if (percentageSpan) {
+                                percentageSpan.textContent = percentage.toFixed(1) + "%";
+                            }
                         }
-                        votingForm.querySelector(`.voting-progress-bar[data-option='${opt}']`).style.width = percentage + "%";
-                        votingForm.querySelector(`.vote-count[data-option='${opt}']`).textContent = votes[opt];
+                        const progressBar = votingForm.querySelector(`.voting-progress-bar[data-option='${opt}']`);
+                        if (progressBar) {
+                            progressBar.style.width = percentage + "%";
+                        }
+                        const voteCount = votingForm.querySelector(`.vote-count[data-option='${opt}']`);
+                        if (voteCount) {
+                            voteCount.textContent = votes[opt];
+                        }
                     });
                 });
         };
@@ -96,7 +103,8 @@ jQuery(document).ready(function($) {
                 });
             }
 
-            const checkResults = document.getElementById(`check-results${pollId}`);
+            // "cbv-check-results" since 1.3.0; the older id is still in pages a cache kept from 1.2.3.
+            const checkResults = document.getElementById(`cbv-check-results${pollId}`) || document.getElementById(`check-results${pollId}`);
             if (checkResults) {
                 checkResults.addEventListener("click", function () {
                     showResultsFn(pollId, votingForm);
