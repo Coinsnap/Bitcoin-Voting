@@ -28,3 +28,10 @@ foreach ([
 delete_transient('coinsnap_bitcoin_voting_btcpay_state');
 delete_transient('coinsnap_bitcoin_voting_rates');
 delete_transient('coinsnap_bitcoin_voting_webhook_error');
+
+// Short-lived transients with this plugin's own prefix (status-check throttle, log limiter).
+$wpdb->query($wpdb->prepare(
+    "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+    $wpdb->esc_like('_transient_coinsnap_bitcoin_voting_') . '%',
+    $wpdb->esc_like('_transient_timeout_coinsnap_bitcoin_voting_') . '%'
+));
