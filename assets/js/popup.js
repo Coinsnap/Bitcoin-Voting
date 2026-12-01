@@ -164,6 +164,15 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
                             showVotingElementById('thank-you-popup', 'flex', 'coinsnap-bitcoin-voting-', pollId)
                             hideVotingElementById('payment-popup', 'coinsnap-bitcoin-voting-', pollId)
                             setCookie(`coinsnap_poll_${pollId}`, option, 30 * 24 * 60);
+                            // With a Payment Confirmation page the voter goes there after the thank-you
+                            // message; the address comes from the server and carries this invoice's reference.
+                            const confirmationUrl = (typeof res.confirmationUrl === 'string' && /^https?:\/\//i.test(res.confirmationUrl)) ? res.confirmationUrl : '';
+                            if (confirmationUrl) {
+                                setTimeout(() => {
+                                    window.location.href = confirmationUrl;
+                                }, 2000);
+                                return;
+                            }
                             setTimeout(() => {
                                 resetPopup(pollId);
                                 document.getElementById(`check-results${pollId}`).click();

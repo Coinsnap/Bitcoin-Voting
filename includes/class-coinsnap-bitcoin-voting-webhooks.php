@@ -9,6 +9,43 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         add_action('rest_api_init', [$this, 'register_check_payment_endpoint']);
     }
 
+    /** The one instance; its constructor registers the routes. */
+    private static $instance = null;
+
+    public static function instance(): self
+    {
+        if (self::$instance === null) {
+            self::$instance = new self();
+        }
+        return self::$instance;
+    }
+
+    /**
+     * For the confirmation page: the stored record of the invoice that was created with this random
+     * reference, or null. Only what the page shows; never the voter's details.
+     */
+    public static function row_by_reference(string $reference): ?array
+    {
+        global $wpdb;
+        if ($reference === '') {
+            return null;
+        }
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT payment_id, poll_id, option_id, option_title, amount, currency, status FROM %i WHERE return_token = %s",
+            $wpdb->prefix . 'voting_payments', $reference
+        ), ARRAY_A);
+        return $row ?: null;
+    }
+
+    /**
+     * For the confirmation page: whether the vote of this invoice is counted. If no webhook has
+     * arrived, the payment provider is asked, with the same checks and the same throttle as the status route.
+     */
+    public static function confirm_invoice(string $invoiceId): bool
+    {
+        return self::instance()->confirm_from_api($invoiceId);
+    }
+
     private function table(): string
     {
         global $wpdb;
@@ -270,6 +307,14 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         $pageUrl = is_string($data['page_url'] ?? null) ? esc_url_raw($data['page_url']) : '';
         $redirectUrl = $pageUrl !== '' ? wp_validate_redirect($pageUrl, home_url('/')) : home_url('/');
 
+        // With a Payment Confirmation page, the voter returns there after paying, with a random
+        // reference only this invoice has. The page shows the server's record; it decides nothing.
+        $reference = Coinsnap_Bitcoin_Voting_Confirmation::new_reference();
+        $confirmationUrl = Coinsnap_Bitcoin_Voting_Confirmation::url_for($reference);
+        if ($confirmationUrl !== '') {
+            $redirectUrl = $confirmationUrl;
+        }
+
         $metadata = [
             'type'         => Coinsnap_Bitcoin_Voting_Security::INVOICE_TYPE,
             'referralCode' => Coinsnap_Bitcoin_Voting_Security::REFERRAL_CODE,
@@ -296,9 +341,12 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
             'amount'       => $sats,
             'currency'     => 'SATS',
             'donor_data'   => wp_json_encode(['public_donor' => $collect ? 1 : 0, 'donor' => $donor]),
+            'return_token' => $reference,
             'status'       => 'pending',
-        ], ['%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s']);
+        ], ['%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s']);
 
+        // Where the browser goes once the payment is confirmed ('' without a confirmation page).
+        $invoice['confirmationUrl'] = $confirmationUrl;
         return $invoice;
     }
 
@@ -489,4 +537,4 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         update_post_meta($post_id, '_coinsnap_bitcoin_voting_custom_field', sanitize_text_field($custom));
     }
 }
-new Coinsnap_Bitcoin_Voting_Webhooks();
+Coinsnap_Bitcoin_Voting_Webhooks::instance();

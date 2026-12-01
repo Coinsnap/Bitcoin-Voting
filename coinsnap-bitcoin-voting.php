@@ -78,6 +78,7 @@ require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-shortcode-voting.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-webhooks.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-client.php';
+require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-confirmation.php';
 
 register_activation_hook(__FILE__, 'coinsnap_bitcoin_voting_activate');
 register_deactivation_hook(__FILE__, 'coinsnap_bitcoin_voting_deactivate');
@@ -104,6 +105,7 @@ function coinsnap_bitcoin_voting_create_voting_payments_table(){
     }
 
     // One row per invoice, created by the server when it creates the invoice.
+    // return_token: the random reference in the address of the Payment Confirmation page.
     $sql = "CREATE TABLE $table_name (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   payment_id varchar(191) NOT NULL,
@@ -113,10 +115,12 @@ function coinsnap_bitcoin_voting_create_voting_payments_table(){
   amount bigint(20) NOT NULL DEFAULT 0,
   currency varchar(10) NOT NULL DEFAULT 'SATS',
   donor_data longtext,
+  return_token varchar(64) NOT NULL DEFAULT '',
   status varchar(50) NOT NULL,
   created_at datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY  (id),
-  UNIQUE KEY payment_id (payment_id)
+  UNIQUE KEY payment_id (payment_id),
+  KEY return_token (return_token)
 ) $charset_collate;";
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
