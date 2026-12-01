@@ -51,7 +51,7 @@ The current public WordPress.org release is **1.3.0**.
 
 WordPress.org currently reports the plugin as tested up to **WordPress 7.1.3**.
 
-> **Developer note:** the current GitHub `main` branch still identifies the plugin as version **1.2.3** and contains older pre-1.3.0 implementation code. The GitHub code and plugin metadata should be synchronized with the WordPress.org 1.3.0 release separately. This README describes the current public plugin position while avoiding unsupported implementation claims where the GitHub source does not yet match the public release.
+> **Developer note:** the GitHub `main` branch identifies the plugin as version **1.3.1**. It continues the 1.2.3 code with the changes listed under 1.3.1 below and does not contain the payment confirmation page and the shared Coinsnap core library of the WordPress.org 1.3.0 release (that code is in the `1.3.0` branch). The two code lines still have to be brought together. This README describes the current public plugin position while avoiding unsupported implementation claims where the GitHub source does not match the public release.
 
 ## How it works
 
@@ -202,6 +202,22 @@ No. When using Coinsnap, no own Lightning node or Bitcoin payment server is requ
 No. Coinsnap follows a non-custodial / self-custody approach and does not hold merchant Bitcoin.
 
 ## Changelog
+
+### 1.3.1 — 2026-12-01
+- Security: a vote is counted once, and only after Coinsnap or BTCPay Server confirms that the invoice is paid with the price of the poll. The API key and store ID are no longer sent to the visitor's browser, and the webhook secret can no longer be read from outside.
+- Security: the public poll results contain only the number of votes per option. Voter details are no longer available through the WordPress REST API.
+- Security: API keys are shown masked in the settings (leave the field empty to keep the saved key). The BTCPay Server setup asks for fewer permissions.
+- After this update the webhook has to be connected once. An admin notice with a "Connect webhook" button appears; saving the settings also connects it.
+- Duplicate vote records created by repeated webhooks are removed during the update, so the vote count of a poll can become lower.
+- The payment provider and the BTCPay Server address saved by version 1.3.0 are taken over. Votes recorded by version 1.3.0 are kept.
+- Invoices carry the vote details and the voter fields filled in on the form, so payments are easier to match in Coinsnap or BTCPay Server.
+- When the payment server refuses the webhook, the admin notice and the connection status show its reason (for example, that the site must be reachable over HTTPS).
+- Fixed: on a new Coinsnap store that has no webhook yet, the webhook could not be connected and votes were not counted.
+- Fixed: on a store without Lightning the payment popup showed an empty QR code and the wallet opened with 0 sats. It now shows the on-chain QR code with the amount and a link to the payment page.
+- Fixed: a paid vote is counted also when no webhook arrives.
+- Fixed: exchange rates are cached for 10 minutes. When the rates service is unavailable, the last known rates are used, polls priced in SATS still work, and a readable message is shown.
+- Fixed: the Donations page showed PHP warnings and a critical error when the list could not be loaded. It now shows a notice, and BTCPay invoice links open the merchant's own BTCPay Server.
+- Not included: the Payment Confirmation page and the shared Coinsnap core library of version 1.3.0 are not part of this version. After a paid vote the thank-you message and the updated results are shown in the poll.
 
 ### 1.3.0 — 2026-07-02
 - Added a payment confirmation page after successful vote payment.
