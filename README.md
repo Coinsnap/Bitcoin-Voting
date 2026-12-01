@@ -51,7 +51,7 @@ The current public WordPress.org release is **1.3.0**.
 
 WordPress.org currently reports the plugin as tested up to **WordPress 7.1.3**.
 
-> **Developer note:** the current GitHub `main` branch still identifies the plugin as version **1.2.3** and contains older pre-1.3.0 implementation code. The GitHub code and plugin metadata should be synchronized with the WordPress.org 1.3.0 release separately. This README describes the current public plugin position while avoiding unsupported implementation claims where the GitHub source does not yet match the public release.
+> **Developer note:** the GitHub `main` branch contains the features of the WordPress.org 1.3.0 release (payment confirmation page, settings page of the shared Coinsnap core library, transactions page) together with the security changes made after it. The shared core is bundled in `vendor/coinsnap-core`, copied unchanged from the `coinsnap-core` repository; payments (invoices, webhooks, the paid check) are handled by the plugin's own code in `includes/class-coinsnap-bitcoin-voting-security.php`. Until the next release is prepared, `main` still identifies the plugin as version **1.2.3**. The tests in `tests/` run inside a throwaway WordPress (`wp eval-file`), except `payment-view-test.js` (`node`).
 
 ## How it works
 
