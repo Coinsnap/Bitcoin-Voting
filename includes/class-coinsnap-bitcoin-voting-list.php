@@ -1,48 +1,45 @@
 <?php
 if (!defined('ABSPATH')){ exit; }
 
-class Bitcoin_Donation_List {
+/**
+ * Admin page "Transactions": the paid votes, newest first.
+ *
+ * Read from the plugin's own table, where the server keeps one row per invoice and marks it
+ * completed once the payment is confirmed. No request to the payment provider is needed, and
+ * votes recorded by earlier versions are listed too (without an amount: they did not store one).
+ */
+class Coinsnap_Bitcoin_Voting_Donation_List {
 
-	/** The paid votes, newest first, or null when the provider could not be asked or refused. */
-        private function fetch_donations(){
-		// Same settings the rest of the plugin uses; a missing key is an empty value, not a warning.
-		$cfg = Coinsnap_Bitcoin_Voting_Security::config();
-		$provider = $cfg['provider'];
-		$url = $cfg['url'] . '/api/v1/stores/' . rawurlencode($cfg['store_id']) . '/invoices';
-		$auth = ($provider == 'coinsnap') ? array('x-api-key' => $cfg['api_key']) : array('Authorization' => 'token ' . $cfg['api_key']);
-		$headers = array(
-			'headers' => $auth + array('Content-Type' => 'application/json')
-		);
+	const PER_PAGE = 20;
 
-		$response = wp_remote_get($url, $headers);
-		if (is_wp_error($response)) {
+	/** Paid votes of one page, or null when the table could not be read. */
+	private function fetch_transactions(int $page): ?array {
+		global $wpdb;
+		$table = $wpdb->prefix . 'voting_payments';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
 			return null;
 		}
-		$code = (int) wp_remote_retrieve_response_code($response);
-		// Coinsnap answers 404 "No invoices found." for a store without invoices.
-		if ($code === 404 && $provider == 'coinsnap') {
-			return array();
-		}
-		$body = wp_remote_retrieve_body($response);
-		$invoices = json_decode($body, true);
-		if ($code !== 200 || !is_array($invoices)) {
+		// Rows without a poll are leftovers of the donation popup of old versions, not votes.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$total = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE status = 'completed' AND poll_id <> '' AND poll_id <> '0'", $table));
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results($wpdb->prepare(
+			"SELECT * FROM %i WHERE status = 'completed' AND poll_id <> '' AND poll_id <> '0' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d",
+			$table, self::PER_PAGE, ($page - 1) * self::PER_PAGE
+		), ARRAY_A);
+		if (!is_array($rows)) {
 			return null;
 		}
-		$filtered_invoices = array_filter($invoices, function ($invoice) {
-			return isset($invoice['metadata']['referralCode'])
-				&& $invoice['metadata']['referralCode'] === "D19833"
-				&& $invoice['status'] === 'Settled';
-		});
-		if ($provider == 'coinsnap') {
-			usort($filtered_invoices, function ($a, $b) {
-				return $b['createdAt'] <=> $a['createdAt'];
-			});
-		} else {
-			usort($filtered_invoices, function ($a, $b) {
-				return $b['createdTime'] <=> $a['createdTime'];
-			});
-		}
-		return array_values($filtered_invoices);
+		return array('total' => $total, 'rows' => $rows);
+	}
+
+	/** The voter's name as stored with the vote, '' if the poll did not ask for one. */
+	private function voter_name(array $row): string {
+		$stored = json_decode((string) ($row['donor_data'] ?? ''), true);
+		$donor = (is_array($stored) && is_array($stored['donor'] ?? null)) ? $stored['donor'] : array();
+		$name = trim((string) ($donor['first_name'] ?? '') . ' ' . (string) ($donor['last_name'] ?? ''));
+		return $name !== '' ? $name : trim((string) ($donor['legacy_name'] ?? ''));
 	}
 
 	public function render_donations_page()
@@ -51,70 +48,55 @@ class Bitcoin_Donation_List {
 			return;
 		}
 
-		$cfg              = Coinsnap_Bitcoin_Voting_Security::config();
-		$provider         = $cfg['provider'];
-		$btcpay_href      = $cfg['url'] . '/stores/' . $cfg['store_id'] . '/invoices';
-		// Without a store and an API key there is nothing to ask the payment provider for.
-		$configured       = Coinsnap_Bitcoin_Voting_Security::is_configured($cfg);
-		$donations        = $configured ? $this->fetch_donations() : array();
-		$load_failed      = ($donations === null);
-		if ($load_failed) {
-			$donations = array();
-		}
+		$cfg         = Coinsnap_Bitcoin_Voting_Security::config();
+		$provider    = $cfg['provider'];
+		$configured  = Coinsnap_Bitcoin_Voting_Security::is_configured($cfg);
+		$btcpay_href = $cfg['url'] . '/stores/' . rawurlencode($cfg['store_id']) . '/invoices';
 
-		$donations_per_page = 20;
-		$paged = filter_input(INPUT_GET,'paged',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
-		$current_page = ($paged !== null) ? max(1, intval($paged)) : 1;
-                $total_donations = count($donations);
-                
-                
-                
-		$total_pages   = ceil($total_donations / $donations_per_page);
-		$offset = ($current_page - 1) * $donations_per_page;
-		$donations_page = array_slice($donations, $offset, $donations_per_page);
+		$paged = filter_input(INPUT_GET,'paged',FILTER_SANITIZE_NUMBER_INT);
+		$current_page = max(1, (int) $paged);
+		$transactions = $this->fetch_transactions($current_page);
+		$load_failed  = ($transactions === null);
+		$rows         = $load_failed ? array() : $transactions['rows'];
+		$total_pages  = $load_failed ? 0 : (int) ceil($transactions['total'] / self::PER_PAGE);
 
 ?>
 		<div class="wrap">
-			<h1><?php echo esc_html(get_admin_page_title()); ?></h1>
+			<h1><?php esc_html_e('Transactions', 'coinsnap-bitcoin-voting'); ?></h1>
 			<?php if (!$configured): ?>
 				<div class="notice notice-warning inline"><p>
-					<?php esc_html_e('The payment provider is not connected yet, so there are no donations to show.', 'coinsnap-bitcoin-voting'); ?>
-					<a href="<?php echo esc_url(admin_url('admin.php?page=coinsnap-bitcoin-voting')); ?>"><?php esc_html_e('Open the settings', 'coinsnap-bitcoin-voting'); ?></a>
-				</p></div>
-			<?php elseif ($load_failed): ?>
-				<div class="notice notice-error inline"><p>
-					<?php
-					/* translators: %s: Coinsnap or BTCPay Server */
-					echo esc_html(sprintf(__('The donations could not be loaded from %s. Check the store ID and API key in the settings, then reload this page.', 'coinsnap-bitcoin-voting'), ($provider === 'btcpay') ? 'BTCPay Server' : 'Coinsnap'));
-					?>
+					<?php esc_html_e('The payment provider is not connected yet.', 'coinsnap-bitcoin-voting'); ?>
 					<a href="<?php echo esc_url(admin_url('admin.php?page=coinsnap-bitcoin-voting')); ?>"><?php esc_html_e('Open the settings', 'coinsnap-bitcoin-voting'); ?></a>
 				</p></div>
 			<?php endif; ?>
-			<?php if ($provider === 'coinsnap'): ?>
-				<h4>Check <a href="https://app.coinsnap.io/transactions" target="_blank" rel="noopener noreferrer">Coinsnap app</a> for a detailed overview</h4>
-			<?php elseif ($provider === 'btcpay'): ?>
-				<h4>Check <a href="<?php echo esc_html($btcpay_href); ?>" target="_blank" rel="noopener noreferrer">BtcPay server</a> for a detailed overview</h4>
-			<?php else: ?>
-				<p>Provider not recognized.</p>
+			<?php if ($load_failed): ?>
+				<div class="notice notice-error inline"><p>
+					<?php esc_html_e('The list of paid votes could not be read from the database. Deactivate and activate the plugin once, then reload this page.', 'coinsnap-bitcoin-voting'); ?>
+				</p></div>
+			<?php endif; ?>
+			<?php if ($provider === 'btcpay' && $configured): ?>
+				<h4><?php esc_html_e('Paid votes of this site.', 'coinsnap-bitcoin-voting'); ?> <a href="<?php echo esc_url($btcpay_href); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Open the invoices in BTCPay Server', 'coinsnap-bitcoin-voting'); ?></a></h4>
+			<?php elseif ($provider !== 'btcpay'): ?>
+				<h4><?php esc_html_e('Paid votes of this site.', 'coinsnap-bitcoin-voting'); ?> <a href="https://app.coinsnap.io/transactions" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Open the transactions in the Coinsnap app', 'coinsnap-bitcoin-voting'); ?></a></h4>
 			<?php endif; ?>
 
 			<table class="wp-list-table widefat fixed striped voting-list-table">
 				<thead>
 					<tr>
-						<th>Date</th>
-						<th>Amount</th>
-						<th>Type</th>
-						<th>Message</th>
-						<th>Invoice ID</th>
+						<th><?php esc_html_e('Date', 'coinsnap-bitcoin-voting'); ?></th>
+						<th><?php esc_html_e('Amount', 'coinsnap-bitcoin-voting'); ?></th>
+						<th><?php esc_html_e('Poll Option', 'coinsnap-bitcoin-voting'); ?></th>
+						<th><?php esc_html_e('Voter Name', 'coinsnap-bitcoin-voting'); ?></th>
+						<th><?php esc_html_e('Invoice ID', 'coinsnap-bitcoin-voting'); ?></th>
 					</tr>
 				</thead>
 				<tbody id="voting-list-body">
 					<?php
-					if (empty($donations_page)) {
-						echo '<tr><td colspan="5">No donations found.</td></tr>';
+					if (empty($rows)) {
+						echo '<tr><td colspan="5">' . esc_html__('No transactions found.', 'coinsnap-bitcoin-voting') . '</td></tr>';
 					} else {
-						foreach ($donations_page as $donation) {
-							$this->render_donation_row($donation);
+						foreach ($rows as $row) {
+							$this->render_row($row, $cfg);
 						}
 					}
 					?>
@@ -142,37 +124,30 @@ class Bitcoin_Donation_List {
 	<?php
 	}
 
-	private function render_donation_row($donation)
+	private function render_row(array $row, array $cfg)
 	{
-		$invoice_id = $donation['id'];
-		$cfg = Coinsnap_Bitcoin_Voting_Security::config();
-		$isBtcpay = $cfg['provider'] === 'btcpay';
-		$href = ($isBtcpay)
+		$invoice_id = (string) $row['payment_id'];
+		// The invoice in the merchant's own BTCPay Server, or in the Coinsnap app.
+		$href = ($cfg['provider'] === 'btcpay')
 			? $cfg['url'] . '/invoices/' . rawurlencode($invoice_id)
-			: "https://app.coinsnap.io/td/" . esc_html($invoice_id);
-		$message = isset($donation['metadata']['orderNumber']) ? $donation['metadata']['orderNumber'] : '';
-		$message = strlen($message) > 150 ? substr($message, 0, 150) . ' ...' : $message;
-		$type = isset($donation['metadata']['type']) ? $donation['metadata']['type'] : '';
+			: 'https://app.coinsnap.io/transactions/' . rawurlencode($invoice_id);
+		$poll_title = trim((string) get_the_title((int) $row['poll_id']));
+		$option = (string) $row['option_title'];
+		$amount = (int) ($row['amount'] ?? 0);
 	?>
 		<tr>
+			<td><?php echo esc_html((string) $row['created_at']); ?></td>
+			<td><?php echo esc_html($amount > 0 ? number_format_i18n($amount) . ' sats' : '-'); ?></td>
+			<td><?php echo esc_html($poll_title !== '' ? $poll_title . ': ' . $option : $option); ?></td>
+			<td><?php echo esc_html($this->voter_name($row)); ?></td>
 			<td>
-				<?php echo esc_html(gmdate('Y-m-d H:i:s', (int)$donation[$isBtcpay ? 'createdTime' :  'createdAt'])); ?>
-			</td>
-
-			<td>
-				<?php
-				$amount =  $donation['amount'];
-				$currency = $donation['currency'];
-				echo esc_html(number_format($amount, $isBtcpay ? 2 : 0) . ' ' . ($isBtcpay ? $currency : 'sats'));
-				?>
-			</td>
-			<td><?php echo esc_html($type); ?></td>
-			<td><?php echo esc_html($message); ?></td>
-			<td>
+				<?php if ($cfg['provider'] === 'btcpay' && $cfg['url'] === ''): ?>
+					<?php echo esc_html($invoice_id); ?>
+				<?php else: ?>
 				<a href="<?php echo esc_url($href); ?>" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
 					<?php echo esc_html($invoice_id); ?>
 				</a>
-
+				<?php endif; ?>
 			</td>
 		</tr>
 <?php

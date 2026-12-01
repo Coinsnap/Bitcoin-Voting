@@ -48,7 +48,7 @@ const addWindowListeners = () => {
 
 const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) => {
 
-    document.getElementById(`coinsnap-bitcoin-voting-public-donors-pay${pollId}`)?.addEventListener('click', async () => {
+    document.getElementById(`coinsnap-bitcoin-voting-public-donors-pay${pollId}`)?.addEventListener('click', async (event) => {
         event.preventDefault();
         var retryId = '';
 
@@ -66,7 +66,7 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
         const customField = document.getElementById(`coinsnap-bitcoin-voting-custom${pollId}`);
         const customNameField = document.getElementById(`coinsnap-bitcoin-voting-custom-name${pollId}`);
         const customContent = customNameField?.textContent && customField?.value ? `${customNameField.textContent}: ${customField.value}` : '';
-        const validForm = !publicDonor || checkRequiredVotingFieds([firstNameField, lastNameField, emailField, streetField, houseNumberField, postalCodeField, cityField, countryField, customField]);
+        const validForm = !parseInt(publicDonor) || checkRequiredVotingFieds([firstNameField, lastNameField, emailField, streetField, houseNumberField, postalCodeField, cityField, countryField, customField]);
         const donor = {
             first_name: firstNameField?.value ?? '',
             last_name: lastNameField?.value ?? '',
@@ -156,7 +156,7 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
             retryId = res.id
 
             const checkPaymentStatus = () => {
-                fetch(`${Coinsnap_Bitcoin_Voting_sharedData.statusUrl}${encodeURIComponent(res.id)}`)
+                fetch(`${votingRestUrl('statusUrl', 'voting/v1/check-payment-status/')}${encodeURIComponent(res.id)}`)
                     .then(response => response.json())
                     .then(data => {
                         const qrContainer = document.getElementById(`coinsnap-bitcoin-voting-qr-container${pollId}`);
@@ -164,12 +164,21 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
                             showVotingElementById('thank-you-popup', 'flex', 'coinsnap-bitcoin-voting-', pollId)
                             hideVotingElementById('payment-popup', 'coinsnap-bitcoin-voting-', pollId)
                             setCookie(`coinsnap_poll_${pollId}`, option, 30 * 24 * 60);
+                            // With a Payment Confirmation page the voter goes there after the thank-you
+                            // message; the address comes from the server and carries this invoice's reference.
+                            const confirmationUrl = (typeof res.confirmationUrl === 'string' && /^https?:\/\//i.test(res.confirmationUrl)) ? res.confirmationUrl : '';
+                            if (confirmationUrl) {
+                                setTimeout(() => {
+                                    window.location.href = confirmationUrl;
+                                }, 2000);
+                                return;
+                            }
                             setTimeout(() => {
                                 resetPopup(pollId);
-                                document.getElementById(`check-results${pollId}`).click();
+                                document.getElementById(`cbv-check-results${pollId}`)?.click();
                             }, 2000);
                             setTimeout(() => {
-                                document.getElementById(`return-button${pollId}`).click();
+                                document.getElementById(`return-button${pollId}`)?.click();
                             }, 7000);
 
 
@@ -198,13 +207,15 @@ const popupButtonListener = (pollId, amount, amountFiat, currency, publicDonor) 
 };
 
 const addVotingPopupListener = (button, publicDonor, amount, amountFiat, currency, pollId) => {
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', async (event) => {
         button.disabled = true;
         event.preventDefault();
         voteButton = button;
-        if (publicDonor !== 1) {
+        // The poll's "collect voter information" setting arrives as text ("1 " or " "). Without it there
+        // is no form to fill in: go straight to the payment.
+        if (!parseInt(publicDonor)) {
             const publicDonorsPay = document.getElementById(`coinsnap-bitcoin-voting-public-donors-pay${pollId}`);
-            publicDonorsPay.click();
+            publicDonorsPay?.click();
         }
         showVotingElementsById(['blur-overlay', 'qr-container'], 'flex', 'coinsnap-bitcoin-voting-', pollId);
     });
