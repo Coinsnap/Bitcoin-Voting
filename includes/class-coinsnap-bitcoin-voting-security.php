@@ -72,6 +72,11 @@ class Coinsnap_Bitcoin_Voting_Security {
         return rtrim(home_url('/'), '/') . '/' . $path;
     }
 
+    /** The webhook address version 1.3.0 registered at the provider. No route ever answered there. */
+    public static function webhook_url_130(string $provider): string {
+        return rtrim(home_url('/'), '/') . '/wp-json/voting/v1/webhook/' . ($provider === 'btcpay' ? 'btcpay' : 'coinsnap');
+    }
+
     /* ---------------------------------------------------------------------
      * Webhook secrets: one per provider and store, under this plugin's own name (1, 6.4)
      * ------------------------------------------------------------------- */
@@ -403,10 +408,25 @@ class Coinsnap_Bitcoin_Voting_Security {
             return false;
         }
         $existingId = '';
+        $oldIds = [];
+        $oldUrl = self::webhook_url_130($cfg['provider']);
         foreach ($list['body'] as $wh) {
-            if (is_array($wh) && ($wh['url'] ?? '') === $url) {
+            if (!is_array($wh)) {
+                continue;
+            }
+            if ($existingId === '' && ($wh['url'] ?? '') === $url) {
                 $existingId = (string) ($wh['id'] ?? '');
-                break;
+            } elseif (($wh['url'] ?? '') === $oldUrl && is_scalar($wh['id'] ?? null) && (string) $wh['id'] !== '') {
+                $oldIds[] = (string) $wh['id'];
+            }
+        }
+
+        // Version 1.3.0 registered a webhook for an address of this site that never existed. It only
+        // takes one of the store's few webhook slots: delete it first, then create ours (6.15).
+        foreach ($oldIds as $oldId) {
+            $deleted = self::api($cfg, 'DELETE', '/webhooks/' . rawurlencode($oldId));
+            if (!in_array($deleted['code'], [200, 204, 404], true)) {
+                self::log('info', 'old webhook not removed, ' . self::api_reason($cfg, $deleted));
             }
         }
 

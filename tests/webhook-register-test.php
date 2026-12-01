@@ -60,6 +60,9 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	if ( null !== $GLOBALS['w_write'] ) {
 		return w_resp( $GLOBALS['w_write'][0], $GLOBALS['w_write'][1] );
 	}
+	if ( 'DELETE' === $method ) {
+		return w_resp( 200, array( 'message' => 'Webhook deleted' ) );
+	}
 	return w_resp( 200, array( 'id' => 'POST' === $method ? '101' : '55', 'url' => $body['url'] ) );
 }, 1, 3 );
 
@@ -92,6 +95,23 @@ w_ok( 'new store: the secret sent is the secret stored',
 $ok = $w_try( array( 200, array( array( 'id' => '55', 'url' => $url, 'events' => array( 'Settled' ) ), array( 'id' => '56', 'url' => 'https://other.test/hook' ) ) ) );
 $w  = $writes();
 w_ok( 'existing webhook: one PUT /webhooks/55, no POST', true === $ok && 1 === count( $w ) && 'PUT' === $w[0][0] && 'https://app.coinsnap.io/api/v1/stores/STORE1/webhooks/55' === $w[0][1] );
+
+// 2b. Version 1.3.0 registered a webhook for an address of this site that never existed
+//     (.../wp-json/voting/v1/webhook/coinsnap). It is deleted first, then this version's webhook is created.
+//     Webhooks of other sites and plugins are left alone.
+$w_old = $sec::webhook_url_130( 'coinsnap' );
+w_ok( 'the 1.3.0 webhook address is on this site and is not the current one', 0 === strpos( $w_old, home_url( '/' ) ) && $w_old !== $url && '/wp-json/voting/v1/webhook/coinsnap' === substr( $w_old, -35 ) );
+$ok = $w_try( array( 200, array( array( 'id' => '70', 'url' => $w_old ), array( 'id' => '56', 'url' => 'https://other.test/hook' ), array( 'id' => '57', 'url' => $w_old . '-of-another-plugin' ) ) ) );
+$w  = $writes();
+w_ok( 'webhook of 1.3.0 on the store: deleted, then ours is created', true === $ok && 2 === count( $w )
+	&& 'DELETE' === $w[0][0] && 'https://app.coinsnap.io/api/v1/stores/STORE1/webhooks/70' === $w[0][1]
+	&& 'POST' === $w[1][0] && $url === ( $w[1][2]['url'] ?? '' ) );
+$ok = $w_try( array( 200, array( array( 'id' => '70', 'url' => $w_old ), array( 'id' => '55', 'url' => $url ) ) ) );
+$w  = $writes();
+w_ok( 'webhook of 1.3.0 next to ours: deleted, ours updated', true === $ok && 2 === count( $w ) && 'DELETE' === $w[0][0] && 'PUT' === $w[1][0] && 'https://app.coinsnap.io/api/v1/stores/STORE1/webhooks/55' === $w[1][1] );
+$ok = $w_try( array( 200, array( array( 'id' => 'B70', 'url' => $sec::webhook_url_130( 'btcpay' ) ), array( 'id' => 'B71', 'url' => $w_old ) ) ), null, 'btcpay' );
+$w  = $writes();
+w_ok( 'BTCPay: only the BTCPay address of 1.3.0 is deleted', true === $ok && 2 === count( $w ) && 'DELETE' === $w[0][0] && 'https://btc.test/api/v1/stores/STORE2/webhooks/B70' === $w[0][1] && 'POST' === $w[1][0] );
 
 // 3. API errors are still not "no webhook": nothing is created, no secret is stored.
 foreach ( array(

@@ -8,11 +8,9 @@
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-bitcoin-voting
  * Domain Path:         /languages
- * Tested up to:        6.9
+ * Tested up to:        7.1
  * License:             GPL2
  * License URI:         https://www.gnu.org/licenses/gpl-2.0.html
- *
- * Network:             true
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -174,6 +172,13 @@ function coinsnap_bitcoin_voting_upgrade(bool $activating = false){
     }
     if (!$current || $activating) {
         coinsnap_bitcoin_voting_create_voting_payments_table();
+    }
+    if (!$current) {
+        // Versions up to 1.2.3 saved voter details as posts of a type that was never registered, so
+        // they were not shown anywhere. Move them to the "Donor Information" list.
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->update($wpdb->posts, ['post_type' => 'coinsnap-pds'], ['post_type' => 'coinsnap-voting-pds']);
     }
 }
 

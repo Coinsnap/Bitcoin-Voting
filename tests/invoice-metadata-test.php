@@ -124,10 +124,10 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	}
 	$whr    = rest_do_request( $wh );
 	$status = $wpdb->get_var( $wpdb->prepare( "SELECT status FROM {$table} WHERE payment_id = %s", $inv ) );
-	$posts  = get_posts( array( 'post_type' => 'coinsnap-voting-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) );
+	$posts  = get_posts( array( 'post_type' => 'coinsnap-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) );
 	t_ok( "$provider: signed Settled webhook counts the vote", 200 === $whr->get_status() && 'completed' === $status && 1 === count( $posts ) );
 	$again = rest_do_request( $wh );
-	$posts = get_posts( array( 'post_type' => 'coinsnap-voting-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) );
+	$posts = get_posts( array( 'post_type' => 'coinsnap-pds', 'post_status' => 'any', 'meta_key' => '_coinsnap_bitcoin_voting_payment_id', 'meta_value' => $inv, 'fields' => 'ids' ) );
 	t_ok( "$provider: repeated webhook counts nothing twice", 200 === $again->get_status() && 1 === count( $posts ) );
 }
 

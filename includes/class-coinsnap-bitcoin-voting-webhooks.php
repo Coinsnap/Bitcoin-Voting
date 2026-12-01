@@ -215,6 +215,9 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
             return 'already';
         }
 
+        // The poll's edit screen caches its vote counts for a few minutes.
+        wp_cache_delete('cbv_poll_votes_' . (int) $row['poll_id'], 'coinsnap_bitcoin_voting');
+
         $this->create_donor_post($row, $invoiceId);
         return 'completed';
     }
@@ -520,7 +523,7 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         $post_id = wp_insert_post([
             'post_title'   => sanitize_text_field($name),
             'post_status'  => 'publish',
-            'post_type'    => 'coinsnap-voting-pds',
+            'post_type'    => 'coinsnap-pds', // the "Donor Information" list
             'post_content' => '',
         ]);
         if (!$post_id || is_wp_error($post_id)) {
