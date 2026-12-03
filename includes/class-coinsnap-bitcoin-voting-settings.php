@@ -103,10 +103,10 @@ class Coinsnap_Bitcoin_Voting_Settings {
         }
     }
 
-    /** Shown instead of a core page when another plugin runs a copy of the core older than 1.1.0 (no vote invoice is created then). */
+    /** Shown instead of a core page when another plugin loaded a copy of the core older than 1.1.0. */
     private function old_core_notice(){
         echo '<div class="wrap"><h1>Coinsnap Bitcoin Voting</h1><div class="notice notice-error inline"><p>'
-            . esc_html__('Another Coinsnap plugin on this site loaded an older version of the shared Coinsnap library, which would show the saved API keys on this page. Update all Coinsnap plugins, then reload this page. Until then no vote can be paid.', 'coinsnap-bitcoin-voting')
+            . esc_html__('Another Coinsnap plugin on this site loaded an older version of the shared Coinsnap library, which would show the saved API keys on this page. Update all Coinsnap plugins, then reload this page. Voting keeps working with the saved settings.', 'coinsnap-bitcoin-voting')
             . '</p></div></div>';
     }
 

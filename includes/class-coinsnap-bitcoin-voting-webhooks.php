@@ -272,10 +272,8 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
             return new WP_Error('invalid_option', __('Invalid option', 'coinsnap-bitcoin-voting'), ['status' => 400]);
         }
 
-        // No invoice while another plugin runs a shared core older than 1.1.0: the core tells the
-        // administrator which plugin to update.
         $cfg = Coinsnap_Bitcoin_Voting_Security::config();
-        if (!Coinsnap_Bitcoin_Voting_Security::is_configured($cfg) || !coinsnap_bitcoin_voting_core_ok()) {
+        if (!Coinsnap_Bitcoin_Voting_Security::is_configured($cfg)) {
             return new WP_Error('unavailable', __('Voting is temporarily unavailable. Please try again later.', 'coinsnap-bitcoin-voting'), ['status' => 503]);
         }
 

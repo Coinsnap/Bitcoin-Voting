@@ -65,8 +65,9 @@ function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance
  * Only one copy of the shared core runs per site: the newest copy bundled by the active Coinsnap
  * plugins, unless another plugin used an older copy before this one could register (the core then
  * shows administrators a notice naming that plugin). A copy older than 1.1.0 prints the saved API
- * keys into the settings page and does not check webhooks safely, so with it the settings page is
- * not shown (see Coinsnap_Bitcoin_Voting_Settings) and no vote invoice is created.
+ * keys into the settings page, so with it the settings page is not shown (see
+ * Coinsnap_Bitcoin_Voting_Settings) and the plugin's log file is not written. Votes are not
+ * affected: invoices, webhooks and the paid check are this plugin's own code.
  * Call on plugins_loaded or later only: coinsnap_core_usable() fixes the running copy.
  */
 function coinsnap_bitcoin_voting_core_ok(): bool {
