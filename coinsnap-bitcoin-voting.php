@@ -28,7 +28,11 @@ if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );
 // Shared Coinsnap core library (namespace CoinsnapCore): settings page, admin styles, log files.
 // Payments do not go through it: invoices, webhooks and the paid check are in
 // includes/class-coinsnap-bitcoin-voting-security.php.
-require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap-core/coinsnap-core.php';
+// Installed with Composer (coinsnap/coinsnap-core) and committed in vendor/. Only the core's own
+// bootstrap is included, never Composer's autoloader: when several plugins bundle the core, the
+// bootstrap runs the newest copy. Core classes and coinsnap_core_*() are used on plugins_loaded or
+// later only, so that every plugin has registered its copy before the choice is made.
+require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap/coinsnap-core/coinsnap-core.php';
 
 /**
  * This plugin's configuration for the shared core.
@@ -58,13 +62,17 @@ function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance
 }
 
 /**
- * Only one copy of the shared core runs per site: the first Coinsnap plugin that loads brings its
- * own. A copy older than 1.1.0 prints the saved API keys into the settings page, so the settings
- * page is not shown with it (see Coinsnap_Bitcoin_Voting_Settings).
+ * Only one copy of the shared core runs per site: the newest copy bundled by the active Coinsnap
+ * plugins, unless another plugin used an older copy before this one could register (the core then
+ * shows administrators a notice naming that plugin). A copy older than 1.1.0 prints the saved API
+ * keys into the settings page, so with it the settings page is not shown (see
+ * Coinsnap_Bitcoin_Voting_Settings) and the plugin's log file is not written. Votes are not
+ * affected: invoices, webhooks and the paid check are this plugin's own code.
+ * Call on plugins_loaded or later only: coinsnap_core_usable() fixes the running copy.
  */
 function coinsnap_bitcoin_voting_core_ok(): bool {
-    return defined('COINSNAP_CORE_VERSION')
-        && version_compare((string) COINSNAP_CORE_VERSION, '1.1.0', '>=')
+    return function_exists('coinsnap_core_usable')
+        && coinsnap_core_usable()
         && method_exists('\\CoinsnapCore\\Rest\\WebhookHelper', 'check_request');
 }
 
@@ -479,8 +487,10 @@ class Coinsnap_Bitcoin_Voting
 
         // Styles and scripts of the shared core, for its settings and logs pages.
         if ($is_plugin_page && coinsnap_bitcoin_voting_core_ok()) {
-            wp_register_style('coinsnap-core-admin', COINSNAP_CORE_PLUGIN_URL . 'assets/css/admin.css', [], COINSNAP_CORE_VERSION);
-            wp_register_script('coinsnap-core-admin', COINSNAP_CORE_PLUGIN_URL . 'assets/js/admin.js', ['jquery'], COINSNAP_CORE_VERSION, true);
+            // From the running copy of the core, which may be bundled by another Coinsnap plugin.
+            $core = coinsnap_core_active();
+            wp_register_style('coinsnap-core-admin', $core['url'] . 'assets/css/admin.css', [], $core['version']);
+            wp_register_script('coinsnap-core-admin', $core['url'] . 'assets/js/admin.js', ['jquery'], $core['version'], true);
             wp_localize_script('coinsnap-core-admin', 'CoinsnapCoreAdmin', [
                 'option_key'        => 'coinsnap_bitcoin_voting_options',
                 'ajax_url'          => admin_url('admin-ajax.php'),

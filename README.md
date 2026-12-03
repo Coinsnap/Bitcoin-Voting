@@ -51,7 +51,7 @@ The current public WordPress.org release is **1.3.0**.
 
 WordPress.org currently reports the plugin as tested up to **WordPress 7.1.3**.
 
-> **Developer note:** the GitHub `main` branch identifies the plugin as version **1.3.1**. It contains the features of the WordPress.org 1.3.0 release (payment confirmation page, settings page of the shared Coinsnap core library, transactions page) together with the changes listed under 1.3.1 below. The shared core is bundled in `vendor/coinsnap-core`, copied unchanged from the `coinsnap-core` repository; payments (invoices, webhooks, the paid check) are handled by the plugin's own code in `includes/class-coinsnap-bitcoin-voting-security.php`. The tests in `tests/` run inside a throwaway WordPress (`wp eval-file`), except `payment-view-test.js` (`node`).
+> **Developer note:** the GitHub `main` branch identifies the plugin as version **1.3.1**. It contains the features of the WordPress.org 1.3.0 release (payment confirmation page, settings page of the shared Coinsnap core library, transactions page) together with the changes listed under 1.3.1 below. The shared core is the Composer package `coinsnap/coinsnap-core` (pinned to 1.2.0 in `composer.json`), committed in `vendor/coinsnap/coinsnap-core` so the plugin works as downloaded; the plugin includes its `coinsnap-core.php`, never `vendor/autoload.php`; payments (invoices, webhooks, the paid check) are handled by the plugin's own code in `includes/class-coinsnap-bitcoin-voting-security.php`. The tests in `tests/` run inside a throwaway WordPress (`wp eval-file`), except `payment-view-test.js` (`node`) and `core-bundle-test.php` (`php tests/core-bundle-test.php [--verify]`).
 
 ## How it works
 
