@@ -28,7 +28,11 @@ if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );
 // Shared Coinsnap core library (namespace CoinsnapCore): settings page, admin styles, log files.
 // Payments do not go through it: invoices, webhooks and the paid check are in
 // includes/class-coinsnap-bitcoin-voting-security.php.
-require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap-core/coinsnap-core.php';
+// Installed with Composer (coinsnap/coinsnap-core) and committed in vendor/. Only the core's own
+// bootstrap is included, never vendor/autoload.php: when several plugins bundle the core, the
+// bootstrap runs the newest copy. Core classes and coinsnap_core_*() are used on plugins_loaded or
+// later only, so that every plugin has registered its copy before the choice is made.
+require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap/coinsnap-core/coinsnap-core.php';
 
 /**
  * This plugin's configuration for the shared core.
