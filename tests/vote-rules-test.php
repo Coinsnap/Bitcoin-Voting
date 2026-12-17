@@ -191,14 +191,23 @@ pt_ok( 'without an API key: 503, no request to the provider', 503 === $a->get_st
 $posts = function (): int {
 	return count( array_filter( $GLOBALS['pt_requests'], function ( $r ) { return 'POST' === $r['method']; } ) );
 };
+// coinsnap-core keeps the rates for ten minutes, the last good rates for when the rate service is down, and
+// does not ask again for a while after a failure. Each case below starts without any of that.
+$forget_rates = function (): void {
+	delete_transient( 'coinsnap_core_rates' );
+	delete_transient( 'coinsnap_core_rates_failed' );
+	delete_option( 'coinsnap_core_rates_last' );
+};
 foreach ( array( 'coinsnap', 'btcpay' ) as $p ) {
 	pt_settings( $p );
 	$euro = pt_poll( array( 'amount' => '2', 'currency' => 'EUR' ) );
+	$forget_rates();
 	$GLOBALS['pt_rates_ok'] = false;
 	$GLOBALS['pt_requests'] = array();
 	$a         = pt_vote( array( 'poll_id' => $euro, 'option_id' => 1 ) );
 	$answers[] = $a->get_data();
 	pt_ok( "[$p] no exchange rate: 503 that says so, no invoice is created", 503 === $a->get_status() && false !== strpos( (string) wp_json_encode( $a->get_data() ), 'exchange rate' ) && 0 === $posts() );
+	$forget_rates();
 	$GLOBALS['pt_rates_ok'] = true;
 	$a = pt_vote( array( 'poll_id' => $euro, 'option_id' => 1 ) );
 	pt_ok( "[$p] 2 EUR at " . (int) PT_EUR_PER_BTC . ' EUR per bitcoin: an invoice of 4000 sats, stored as 4000 SATS', 200 === $a->get_status() && 4000 === $a->get_data()['amount']
