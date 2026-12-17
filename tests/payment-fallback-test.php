@@ -4,11 +4,13 @@
  *   wp eval-file wp-content/plugins/coinsnap-bitcoin-voting/tests/payment-fallback-test.php
  *
  * Covers a store without Lightning (the popup gets a BIP21 link and the checkout link),
- * exchange rates (cached, last good rates on a CoinGecko 429, no rates for SATS polls,
- * readable errors) and counting a vote from the status check when no webhook arrives.
- * The API is faked with pre_http_request; nothing leaves the site. The plugin's settings,
- * webhook secrets and cached rates are put back at the end, and the test's polls and rows
- * are removed. Still: don't run it on a real site.
+ * exchange rates (from coinsnap-core; no rates for SATS polls, readable errors; whether rates are
+ * cached is coinsnap-core's matter and tested there) and counting a vote from the status check
+ * when no webhook arrives.
+ * The API is faked with pre_http_request; nothing leaves the site. The plugin's settings and
+ * webhook record are put back at the end, and the test's polls and rows are removed. Still:
+ * don't run it on a real site. The plugin's bundled coinsnap-core (1.3.0) must be the copy that
+ * runs on the site.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -33,7 +35,7 @@ function f_resp( $code, $body ) {
 
 // Keep the site's own values and put them back however the test ends.
 $f_keep = array();
-foreach ( array( 'coinsnap_bitcoin_voting_options', 'coinsnap_bitcoin_voting_webhook_secrets', 'coinsnap_bitcoin_voting_rates_last_good', '_transient_coinsnap_bitcoin_voting_rates', '_transient_timeout_coinsnap_bitcoin_voting_rates' ) as $name ) {
+foreach ( array( 'coinsnap_bitcoin_voting_options', 'coinsnap_bitcoin_voting_webhook' ) as $name ) {
 	$f_keep[ $name ] = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", $name ), ARRAY_A );
 }
 register_shutdown_function( function () use ( $f_keep, $table ) {
@@ -61,19 +63,20 @@ register_shutdown_function( function () use ( $f_keep, $table ) {
 // Fake API: a store with on-chain only, like the E2E store.
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$method = strtoupper( $args['method'] ?? 'GET' );
-	if ( false !== strpos( $url, 'api.coingecko.com' ) ) {
+	if ( false !== strpos( $url, 'api.kraken.com' ) ) {
+		// The exchange rates coinsnap-core reads: 50000 EUR for one bitcoin.
 		$GLOBALS['f_calls']['rates']++;
 		if ( 200 !== $GLOBALS['f_rates'] ) {
-			return f_resp( $GLOBALS['f_rates'], array( 'status' => array( 'error_code' => 429 ) ) );
+			return f_resp( $GLOBALS['f_rates'], array( 'error' => array( 'EGeneral:Too many requests' ) ) );
 		}
-		return f_resp( 200, array( 'rates' => array( 'btc' => array( 'value' => 1 ), 'eur' => array( 'value' => 50000 ) ) ) );
+		return f_resp( 200, array( 'error' => array(), 'result' => array( 'XXBTZEUR' => array( 'c' => array( '50000.00000', '0.1' ) ), 'XXBTZUSD' => array( 'c' => array( '60000.00000', '0.1' ) ) ) ) );
 	}
 	if ( 'POST' === $method && preg_match( '#/stores/[^/]+/invoices$#', $url ) ) {
 		$body = json_decode( $args['body'], true );
 		$id   = 'inv' . wp_generate_password( 12, false, false );
 		$meta = $body['metadata'] ?? array();
 		$GLOBALS['f_invoices'][ $id ] = array(
-			'id' => $id, 'status' => 'New', 'additionalStatus' => null, 'amount' => (int) $body['amount'], 'currency' => $body['currency'],
+			'id' => $id, 'status' => 'New', 'additionalStatus' => null, 'amount' => (int) $body['amount'], 'invoiceAmount' => (int) $body['amount'], 'currency' => $body['currency'],
 			'metadata' => $meta, 'createdAt' => time(), 'checkoutLink' => 'https://stores.coinsnap.test/i/' . $id,
 			'lightningInvoice' => '', 'onchainAddress' => 'bc1qgf6kc8n3kq4epjd7aytndrmu303v0pmcfpkun8',
 			'bip21' => 'bitcoin:bc1qgf6kc8n3kq4epjd7aytndrmu303v0pmcfpkun8?amount=0.000006',
@@ -107,13 +110,16 @@ function f_status( $inv ) {
 	return (string) ( rest_do_request( new WP_REST_Request( 'GET', '/voting/v1/check-payment-status/' . $inv ) )->get_data()['status'] ?? '' );
 }
 function f_reset_rates() {
-	delete_transient( 'coinsnap_bitcoin_voting_rates' );
-	delete_option( 'coinsnap_bitcoin_voting_rates_last_good' );
 	$GLOBALS['f_calls']['rates'] = 0;
+	// coinsnap-core keeps the rates for ten minutes, the last good ones for when the rate service is down,
+	// and pauses after a failure: start each case without any of that (also the site's own real rates).
+	delete_transient( 'coinsnap_core_rates' );
+	delete_transient( 'coinsnap_core_rates_failed' );
+	delete_option( 'coinsnap_core_rates_last' );
 }
 
 update_option( 'coinsnap_bitcoin_voting_options', array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ) );
-update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array() ); // no webhook registered
+update_option( 'coinsnap_bitcoin_voting_webhook', array() ); // no webhook registered
 $cfg  = Coinsnap_Bitcoin_Voting_Security::config();
 $sats = f_poll( 'SATS', 600 );
 $eur  = f_poll( 'EUR', 2 );
@@ -122,7 +128,7 @@ $eur  = f_poll( 'EUR', 2 );
 f_reset_rates();
 $GLOBALS['f_rates'] = 429;
 $p = Coinsnap_Bitcoin_Voting_Security::poll_price( $sats, $cfg );
-f_ok( 'SATS poll priced while CoinGecko answers 429', ! empty( $p['result'] ) && 600 === $p['sats'] );
+f_ok( 'SATS poll priced while the rates service answers 429', ! empty( $p['result'] ) && 600 === $p['sats'] );
 f_ok( 'SATS poll needs no exchange rate', 0 === $GLOBALS['f_calls']['rates'] );
 
 $p   = Coinsnap_Bitcoin_Voting_Security::poll_price( $eur, $cfg );
@@ -133,18 +139,8 @@ f_ok( 'invoice route says why it is unavailable', 503 === $res->get_status() && 
 
 f_reset_rates();
 $GLOBALS['f_rates'] = 200;
-Coinsnap_Bitcoin_Voting_Security::poll_price( $eur, $cfg );
-Coinsnap_Bitcoin_Voting_Security::poll_price( $eur, $cfg );
-f_ok( 'rates are cached: one CoinGecko call for two prices', 1 === $GLOBALS['f_calls']['rates'] );
-
-delete_transient( 'coinsnap_bitcoin_voting_rates' );
-$GLOBALS['f_rates'] = 429;
 $p = Coinsnap_Bitcoin_Voting_Security::poll_price( $eur, $cfg );
-f_ok( 'CoinGecko 429: last good rates are used', ! empty( $p['result'] ) && 4000 === $p['sats'] );
-$before = $GLOBALS['f_calls']['rates'];
-Coinsnap_Bitcoin_Voting_Security::poll_price( $eur, $cfg );
-f_ok( 'after a 429 CoinGecko is not asked again on the next request', $before === $GLOBALS['f_calls']['rates'] );
-$GLOBALS['f_rates'] = 200;
+f_ok( 'EUR poll with rates: 2 EUR at 50000 EUR per bitcoin is 4000 sats', ! empty( $p['result'] ) && 4000 === $p['sats'] && $GLOBALS['f_calls']['rates'] >= 1 );
 
 // 2. Store without Lightning: the browser gets a BIP21 link with the amount and the checkout link.
 $res = f_vote( $sats );

@@ -9,7 +9,8 @@
  * payment provider confirms the invoice; opening it with anything else in the address shows no
  * payment and counts no vote.
  * The API is faked with pre_http_request; nothing leaves the site. Settings and webhook secrets are
- * replaced through option filters only (never written). Test polls, rows and posts are removed at the end.
+ * replaced through option filters only (never written). The plugin's bundled coinsnap-core (1.3.0)
+ * must be the copy that runs on the site. Test polls, rows and posts are removed at the end.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -33,8 +34,9 @@ function c_resp( $code, $body ) {
 add_filter( 'pre_option_coinsnap_bitcoin_voting_options', function () {
 	return array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key-1234', 'coinsnap_store_id' => 'STORE1' );
 } );
-add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook_secrets', function () {
-	return array( 'coinsnap:STORE1' => array( 'secret' => 'test-secret', 'webhook_id' => 'wh' ) );
+// The webhook record of coinsnap-core: the secret, bound to the store.
+add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook', function () {
+	return array( 'coinsnap' => array( 'id' => 'wh', 'secret' => 'test-secret', 'url' => '', 'store_id' => 'STORE1' ) );
 } );
 
 // Fake Coinsnap invoice API: creation, and the invoice as the API reports it later.
@@ -45,7 +47,7 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 		$body              = json_decode( $args['body'], true );
 		$GLOBALS['c_sent'] = $body;
 		$id                = 'cinv' . wp_generate_password( 12, false, false );
-		$GLOBALS['c_invoices'][ $id ] = array( 'id' => $id, 'status' => 'New', 'additionalStatus' => null, 'amount' => $body['amount'], 'currency' => $body['currency'], 'metadata' => $body['metadata'] ?? array(), 'createdAt' => time(), 'checkoutLink' => 'https://pay.test/i/' . $id );
+		$GLOBALS['c_invoices'][ $id ] = array( 'id' => $id, 'status' => 'New', 'additionalStatus' => null, 'amount' => $body['amount'], 'invoiceAmount' => $body['amount'], 'currency' => $body['currency'], 'metadata' => $body['metadata'] ?? array(), 'createdAt' => time(), 'checkoutLink' => 'https://pay.test/i/' . $id );
 		return c_resp( 200, $GLOBALS['c_invoices'][ $id ] );
 	}
 	if ( 'GET' === $method && preg_match( '#^https://app\.coinsnap\.io/api/v1/stores/STORE1/invoices/([A-Za-z0-9]+)$#', $url, $m ) ) {
@@ -115,7 +117,7 @@ $c_ref   = (string) ( $c_stored['return_token'] ?? '' );
 c_ok( 'invoice created, row pending', '' !== $c_inv && 'pending' === ( $c_stored['status'] ?? '' ) );
 c_ok( 'a random reference of 32 hex characters is stored with the invoice', 1 === preg_match( '/^[a-f0-9]{32}$/', $c_ref ) );
 c_ok( 'the browser gets the confirmation address with that reference', add_query_arg( 'cbv_ref', $c_ref, $c_url ) === ( $c_first['confirmationUrl'] ?? '' ) );
-c_ok( 'the invoice sends the voter back to the same address', ( $c_first['confirmationUrl'] ?? '-' ) === ( $GLOBALS['c_sent']['redirectUrl'] ?? '' ) && ( $c_first['confirmationUrl'] ?? '-' ) === ( $GLOBALS['c_sent']['checkout']['redirectUrl'] ?? '' ) );
+c_ok( 'the invoice sends the voter back to the same address', ( $c_first['confirmationUrl'] ?? '-' ) === ( $GLOBALS['c_sent']['redirectUrl'] ?? '' ) && true === ( $GLOBALS['c_sent']['redirectAutomatically'] ?? null ) );
 c_ok( 'the reference is not the invoice ID and is not sent in the metadata', false === strpos( wp_json_encode( $GLOBALS['c_sent']['metadata'] ), $c_ref ) && $c_ref !== $c_inv );
 $c_second = $c_vote();
 c_ok( 'every invoice gets its own reference', ( $c_second['confirmationUrl'] ?? '' ) !== ( $c_first['confirmationUrl'] ?? '' ) );

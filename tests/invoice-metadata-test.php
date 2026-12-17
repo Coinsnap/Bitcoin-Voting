@@ -7,6 +7,7 @@
  * create-invoice request (orderId, metadata), then sends a signed Settled webhook and checks the
  * vote is counted once. The API is faked with pre_http_request; nothing leaves the site.
  * It overwrites this plugin's settings and webhook secrets: never run it on a real site.
+ * The plugin's bundled coinsnap-core (1.3.0) must be the copy that runs on the site.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -23,15 +24,21 @@ function t_resp( $code, $body ) {
 	return array( 'response' => array( 'code' => $code, 'message' => '' ), 'body' => wp_json_encode( $body ), 'headers' => new WpOrg\Requests\Utility\CaseInsensitiveDictionary( array() ), 'cookies' => array() );
 }
 
+// The rates the fake below returns must be the ones used, not rates the site has kept from the real service.
+delete_transient( 'coinsnap_core_rates' );
+delete_transient( 'coinsnap_core_rates_failed' );
+delete_option( 'coinsnap_core_rates_last' );
+
 // Fake API: rates, BTCPay payment methods, create invoice, get invoice.
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$method = strtoupper( $args['method'] ?? 'GET' );
-	if ( false !== strpos( $url, 'api.coingecko.com' ) ) {
-		return t_resp( 200, array( 'rates' => array( 'btc' => array( 'value' => 1 ), 'eur' => array( 'value' => 50000 ) ) ) );
+	if ( false !== strpos( $url, 'api.kraken.com' ) ) {
+		// The exchange rates coinsnap-core reads: 50000 EUR for one bitcoin.
+		return t_resp( 200, array( 'error' => array(), 'result' => array( 'XXBTZEUR' => array( 'c' => array( '50000.00000', '0.1' ) ), 'XXBTZUSD' => array( 'c' => array( '60000.00000', '0.1' ) ) ) ) );
 	}
 	if ( 'https://btc.test/api/v1/api-keys/current' === $url ) {
 		// Saving a BTCPay key asks BTCPay what the key may do: a key limited to the configured store.
-		return t_resp( 200, array( 'permissions' => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2' ) ) );
+		return t_resp( 200, array( 'permissions' => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.canviewstoresettings:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2' ) ) );
 	}
 	if ( preg_match( '#/payment-methods$#', $url ) && false === strpos( $url, '/invoices/' ) ) {
 		return t_resp( 200, array( array( 'enabled' => true, 'paymentMethodId' => 'BTC-LN' ) ) );
@@ -44,7 +51,7 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 		if ( 0 !== strpos( $url, 'https://btc.test' ) ) {
 			$meta['orderId'] = $body['orderId'] ?? 'CS-20261119-0001'; // Coinsnap copies the top-level orderId into metadata.
 		}
-		$GLOBALS['t_invoices'][ $id ] = array( 'id' => $id, 'status' => 'New', 'additionalStatus' => 'None', 'amount' => (string) $body['amount'], 'currency' => $body['currency'], 'metadata' => $meta, 'createdAt' => time(), 'checkoutLink' => 'https://pay.test/i/' . $id );
+		$GLOBALS['t_invoices'][ $id ] = array( 'id' => $id, 'status' => 'New', 'additionalStatus' => 'None', 'amount' => (string) $body['amount'], 'invoiceAmount' => (string) $body['amount'], 'currency' => $body['currency'], 'metadata' => $meta, 'createdAt' => time(), 'checkoutLink' => 'https://pay.test/i/' . $id );
 		return t_resp( 200, $GLOBALS['t_invoices'][ $id ] );
 	}
 	if ( preg_match( '#/invoices/([A-Za-z0-9]+)/payment-methods$#', $url ) ) {
@@ -79,7 +86,8 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 		'btcpay_api_key'    => 'test-key',
 		'btcpay_store_id'   => 'STORE2',
 	) );
-	update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array( "$provider:$store" => array( 'secret' => "test-secret-$provider", 'webhook_id' => 'wh' ) ) );
+	// The webhook record of coinsnap-core: the secret, bound to the store.
+	update_option( 'coinsnap_bitcoin_voting_webhook', array( $provider => array( 'id' => 'wh', 'secret' => "test-secret-$provider", 'url' => '', 'store_id' => $store ) ) );
 	$GLOBALS['t_sent'] = null;
 
 	$req = new WP_REST_Request( 'POST', '/coinsnap-bitcoin-voting/v1/invoice' );
@@ -95,9 +103,10 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 
 	$sent = is_array( $GLOBALS['t_sent'] ) ? $GLOBALS['t_sent'] : array();
 	$m    = $sent['metadata'] ?? array();
-	t_ok( "$provider: orderId top level and in metadata", 1 === preg_match( '/^VTNG_[0-9a-f]{16}$/', (string) ( $sent['orderId'] ?? '' ) ) && ( $m['orderId'] ?? '' ) === $sent['orderId'] );
+	// Coinsnap takes orderId at the top level too; BTCPay Server reads it from the metadata only.
+	t_ok( "$provider: orderId in metadata" . ( 'btcpay' === $provider ? '' : ' and top level' ), 1 === preg_match( '/^VTNG_[0-9a-f]{16}$/', (string) ( $m['orderId'] ?? '' ) ) && ( 'btcpay' === $provider || ( $sent['orderId'] ?? '' ) === $m['orderId'] ) );
 	t_ok( "$provider: matching keys unchanged", (string) $poll_id === ( $m['pollId'] ?? null ) && '2' === ( $m['optionId'] ?? null )
-		&& 'Coinsnap Bitcoin Voting' === ( $m['type'] ?? '' ) && 'D19833' === ( $m['referralCode'] ?? '' )
+		&& 'Coinsnap Bitcoin Voting' === ( $m['type'] ?? '' ) && 'D2AUXC' === ( $m['referralCode'] ?? '' )
 		&& 'Voted for Mining' === ( $m['orderNumber'] ?? '' ) && 'Mining' === ( $m['option'] ?? '' ) && '2 EUR' === ( $m['amountFiat'] ?? '' ) );
 	t_ok( "$provider: item fields", 'Vote for Mining (Next meetup\'s topic)' === ( $m['itemDesc'] ?? '' ) && "poll-$poll_id-option-2" === ( $m['itemCode'] ?? '' )
 		&& 'Next meetup\'s topic' === ( $m['pollTitle'] ?? '' ) && 'Mining' === ( $m['voteOption'] ?? '' ) && home_url( '/vote/' ) === ( $m['pageUrl'] ?? '' ) );
@@ -106,10 +115,13 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	t_ok( "$provider: voter fields", 'Jane Doe' === ( $m['customerName'] ?? '' ) && 'Jane Doe' === ( $m['buyerName'] ?? '' ) && 'jane@example.test' === ( $m['buyerEmail'] ?? '' )
 		&& 'Main St 1' === ( $m['buyerAddress1'] ?? '' ) && '1010' === ( $m['buyerZip'] ?? '' ) && 'Vienna' === ( $m['buyerCity'] ?? '' )
 		&& 'Austria' === ( $m['buyerCountry'] ?? '' ) && array( 'Company' => 'ACME' ) === ( $m['formFields'] ?? null ) );
-	t_ok( "$provider: top-level buyerEmail", 'jane@example.test' === ( $sent['buyerEmail'] ?? '' ) );
+	if ( 'coinsnap' === $provider ) {
+		t_ok( "$provider: top-level buyerEmail", 'jane@example.test' === ( $sent['buyerEmail'] ?? '' ) );
+	}
+	t_ok( "$provider: no form_id added to the metadata", ! array_key_exists( 'form_id', $m ) );
 	t_ok( "$provider: platform fields", 'wordpress' === ( $m['platform'] ?? '' ) && COINSNAP_BITCOIN_VOTING_VERSION === ( $m['pluginVersion'] ?? '' ) && '' !== ( $m['language'] ?? '' ) );
 	t_ok( "$provider: no empty values, no secrets", array() === array_filter( $m, function ( $v ) { return '' === $v || null === $v; } ) && false === strpos( wp_json_encode( $sent ), 'test-key' ) );
-	t_ok( "$provider: amount 4000 SATS", 4000 === ( $sent['amount'] ?? 0 ) && 'SATS' === ( $sent['currency'] ?? '' ) );
+	t_ok( "$provider: amount 4000 SATS", '4000' === (string) ( $sent['amount'] ?? '' ) && 'SATS' === ( $sent['currency'] ?? '' ) );
 
 	// Settled webhook, signed with this plugin's secret: matched by invoice ID and metadata.pollId.
 	$GLOBALS['t_invoices'][ $inv ]['status'] = 'Settled';

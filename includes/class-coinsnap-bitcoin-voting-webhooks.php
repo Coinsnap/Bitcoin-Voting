@@ -1,5 +1,19 @@
 <?php
 if (!defined('ABSPATH')){ exit; }
+
+use CoinsnapCore\Rest\WebhookHelper;
+use CoinsnapCore\Util\ProviderFactory;
+use CoinsnapCore\Webhook\InvoiceCheck;
+
+/**
+ * The plugin's REST routes: start a vote, its payment status, the poll results, and the webhooks.
+ *
+ * Talking to Coinsnap and BTCPay Server, checking webhook signatures and deciding "paid" from the API and the
+ * amount record come from coinsnap-core. The plugin keeps its own rules on top: only an invoice with a row in
+ * the votes table {prefix}voting_payments counts (the server writes the row when it creates the invoice), the
+ * invoice must belong to the row's poll (metadata.pollId) and pay exactly the sats the row asked for, and the
+ * row moves from pending to completed once.
+ */
 class Coinsnap_Bitcoin_Voting_Webhooks {
 
     public function __construct(){
@@ -171,55 +185,134 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         if (!Coinsnap_Bitcoin_Voting_Security::is_configured($cfg)) {
             return false;
         }
-        try {
-            $invoice = Coinsnap_Bitcoin_Voting_Security::fetch_invoice($cfg, $invoiceId);
-        } catch (RuntimeException $e) {
-            return false;
+        return $this->apply_invoice($invoiceId, false, false, $cfg['provider']) === 'paid';
+    }
+
+    /** Whether the settings have address, store and key for this provider. */
+    private static function configured(string $provider): bool
+    {
+        $o = (array) get_option(Coinsnap_Bitcoin_Voting_Security::OPTIONS, []);
+        if ($provider === 'btcpay') {
+            return (string) ($o['btcpay_host'] ?? '') !== '' && (string) ($o['btcpay_store_id'] ?? '') !== '' && (string) ($o['btcpay_api_key'] ?? '') !== '';
         }
-        if ($invoice === null || ($invoice['id'] ?? '') !== $invoiceId) {
-            return false;
-        }
-        return $this->complete_vote($row, $invoice, $cfg, false, false) === 'completed';
+        return (string) ($o['coinsnap_store_id'] ?? '') !== '' && (string) ($o['coinsnap_api_key'] ?? '') !== '';
     }
 
     /**
-     * Count the vote of a stored row if the invoice fetched from the API pays it.
-     * Returns 'completed', 'already', 'not_ours' or 'unpaid'. Same rules for the webhook and the status check.
+     * The core's amount record for a vote that is still unpaid, from its row (the sats the server asked for when
+     * it created the invoice), unless there is one. The core writes the record itself when it creates an invoice;
+     * this is for votes started by version 1.3.1, whose rows have none, and for a record the core's clean-up removed.
      */
-    private function complete_vote(array $row, array $invoice, array $cfg, bool $fromWebhook, bool $claimsPaid): string
+    private static function ensure_amount_record(array $row): void
     {
-        global $wpdb;
-        $invoiceId = (string) $invoice['id'];
-        $metaPoll = (string) ($invoice['metadata']['pollId'] ?? '');
-        if ($metaPoll !== (string) $row['poll_id']) {
-            Coinsnap_Bitcoin_Voting_Security::log('info', 'not ours', $invoiceId);
-            return 'not_ours';
+        $core = coinsnap_bitcoin_voting_plugin_instance();
+        $invoiceId = (string) ($row['payment_id'] ?? '');
+        if ($invoiceId === '' || (string) ($row['status'] ?? '') !== 'pending' || (int) ($row['amount'] ?? 0) <= 0) {
+            return;
         }
+        if (false === get_option('coinsnap_core_inv_' . md5($core->option_key() . '|' . $invoiceId))) {
+            InvoiceCheck::record($core, $invoiceId, number_format((float) $row['amount'], 8, '.', ''), (string) ($row['currency'] ?? 'SATS'));
+        }
+    }
 
-        if (!Coinsnap_Bitcoin_Voting_Security::invoice_pays($invoice, (int) $row['amount'], (string) $row['currency'], $cfg['provider'] === 'btcpay')) {
-            $forged = $claimsPaid && ($invoice['additionalStatus'] ?? '') !== 'Marked';
+    /**
+     * Ask the core about the invoice and, if it pays the stored vote, count the vote once and list the voter.
+     * Used by the webhook and by the status check, with the same rules.
+     *
+     * Counted = the votes table has a pending row for the invoice (so this site created it) AND the core says
+     * paid (the provider's API reports it Settled, not marked by hand on BTCPay, with the amount and currency of
+     * the core's amount record) AND the invoice's metadata.pollId is the row's poll AND the invoice pays exactly
+     * the row's sats (the check of 1.3.1, kept) AND the row moves from pending to completed in this call.
+     *
+     * @param bool   $claimsPaid  The webhook said Settled (only for the forged-status log).
+     * @param bool   $fromWebhook Webhook call: also accepts invoices from before version 1.3.1 that have no row
+     *                            (one day after the update), and logs. The status check only acts on existing rows, quietly.
+     * @param string $provider    'coinsnap' or 'btcpay': whose API is asked.
+     * @return string 'paid', 'retry' (API unavailable) or 'ignored'
+     */
+    private function apply_invoice(string $invoiceId, bool $claimsPaid, bool $fromWebhook, string $provider): string
+    {
+        $log = static function (string $level, string $reason) use ($fromWebhook, $invoiceId): void {
             if ($fromWebhook) {
-                Coinsnap_Bitcoin_Voting_Security::log($forged ? 'security' : 'info',
-                    $forged ? 'forged status' : 'status ' . preg_replace('/[^A-Za-z]/', '', (string) ($invoice['status'] ?? '?')), $invoiceId);
+                Coinsnap_Bitcoin_Voting_Security::log($level, $reason, $invoiceId);
             }
-            return 'unpaid';
+        };
+        if (!coinsnap_bitcoin_voting_core_ok() || !self::configured($provider)) {
+            return 'retry';
+        }
+        global $wpdb;
+        $core = coinsnap_bitcoin_voting_plugin_instance();
+
+        // The poll and option come from the row the server stored when it
+        // created the invoice, never from the webhook body.
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE payment_id = %s", $this->table(), $invoiceId), ARRAY_A);
+        if ($row) {
+            self::ensure_amount_record($row);
         }
 
-        // Act once, and only move pending -> completed: the vote counts once.
+        $client = ProviderFactory::create($core, $provider);
+        $status = $client->check_invoice_status($invoiceId);
+        if (!empty($status['retry'])) {
+            $log('info', 'retry: API unavailable');
+            return 'retry';
+        }
+        $invoice = is_array($status['metadata'] ?? null) ? $status['metadata'] : [];
+        if (($status['status'] ?? '') === 'error' || ($invoice['id'] ?? '') !== $invoiceId) {
+            $log('info', 'unknown invoice');
+            return 'ignored';
+        }
+
+        if (!$row && $fromWebhook) {
+            $row = $this->legacy_row($invoice);
+            if ($row) {
+                self::ensure_amount_record($row);
+                $status = $client->check_invoice_status($invoiceId); // now with this vote's amount record
+                if (!empty($status['retry'])) {
+                    $log('info', 'retry: API unavailable');
+                    return 'retry';
+                }
+                $invoice = is_array($status['metadata'] ?? null) ? $status['metadata'] : [];
+                if (($invoice['id'] ?? '') !== $invoiceId) {
+                    $log('info', 'unknown invoice');
+                    return 'ignored';
+                }
+            }
+        }
+        $metaPoll = (string) ($invoice['metadata']['pollId'] ?? '');
+        if (!$row || $metaPoll !== (string) $row['poll_id']) {
+            $log('info', 'not ours');
+            return 'ignored';
+        }
+
+        // Already counted (a replay or a retry): nothing to do, and not a forged status.
+        if ((string) $row['status'] === 'completed') {
+            $log('info', 'already processed');
+            return 'paid';
+        }
+
+        if (empty($status['paid']) || !Coinsnap_Bitcoin_Voting_Security::invoice_pays($invoice, (int) $row['amount'], (string) $row['currency'], $provider === 'btcpay')) {
+            $forged = $claimsPaid && ($invoice['additionalStatus'] ?? '') !== 'Marked';
+            $log($forged ? 'security' : 'info',
+                $forged ? 'forged status' : 'status ' . preg_replace('/[^A-Za-z]/', '', (string) ($invoice['status'] ?? '?')));
+            return 'ignored';
+        }
+
+        // Act once, and only move pending -> completed: the vote counts once. One statement, so a webhook and
+        // a status check racing on the same invoice can't both get through.
         $updated = $wpdb->query($wpdb->prepare(
             "UPDATE %i SET status = 'completed' WHERE payment_id = %s AND status = 'pending'",
             $this->table(), $invoiceId
         ));
         if ($updated !== 1) {
-            Coinsnap_Bitcoin_Voting_Security::log('info', 'already processed', $invoiceId);
-            return 'already';
+            $log('info', 'already processed');
+            return 'paid';
         }
 
         // The poll's edit screen caches its vote counts for a few minutes.
         wp_cache_delete('cbv_poll_votes_' . (int) $row['poll_id'], 'coinsnap_bitcoin_voting');
 
         $this->create_donor_post($row, $invoiceId);
-        return 'completed';
+        return 'paid';
     }
 
     /* ---------------------------------------------------------------------
@@ -272,8 +365,9 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
             return new WP_Error('invalid_option', __('Invalid option', 'coinsnap-bitcoin-voting'), ['status' => 400]);
         }
 
+        // No payment with a core copy that is too old, or without credentials: nothing is sent anywhere.
         $cfg = Coinsnap_Bitcoin_Voting_Security::config();
-        if (!Coinsnap_Bitcoin_Voting_Security::is_configured($cfg)) {
+        if (!coinsnap_bitcoin_voting_core_ok() || !Coinsnap_Bitcoin_Voting_Security::is_configured($cfg)) {
             return new WP_Error('unavailable', __('Voting is temporarily unavailable. Please try again later.', 'coinsnap-bitcoin-voting'), ['status' => 503]);
         }
 
@@ -330,14 +424,38 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         // Standard invoice fields (BTCPay/Coinsnap names) next to the keys above, which stay as they are.
         $metadata += $this->standard_metadata($poll_id, $option_id, $options[$option_id], $sats, $price, $donor, $pageUrl);
 
-        $invoice = Coinsnap_Bitcoin_Voting_Security::create_invoice($cfg, $sats, $metadata, (string) ($donor['email'] ?? ''), (string) $redirectUrl);
-        if ($invoice === null) {
-            return new WP_Error('unavailable', __('The payment could not be created. Please try again later.', 'coinsnap-bitcoin-voting'), ['status' => 503]);
+        // The core adds metadata.form_id (the poll ID again, as a number); 1.3.1 never sent it. An empty value is
+        // dropped by the core, so the metadata stays what 1.3.1 sent (pollId carries the poll).
+        $metadata['form_id'] = null;
+
+        // The core sends orderId (Coinsnap: top level and metadata.orderId; BTCPay: metadata.orderId), the voter's
+        // email as top-level buyerEmail on Coinsnap when there is one, the return address (only one on this site),
+        // drops empty metadata values, records the amount for the payment check, and returns the payment details
+        // (BTCPay: one more request for them).
+        $orderId = 'VTNG_' . bin2hex(random_bytes(8));
+        $invoice = ProviderFactory::create(coinsnap_bitcoin_voting_plugin_instance(), $cfg['provider'])->create_invoice($poll_id, $sats, 'SATS', [
+            'order_id'               => $orderId,
+            'redirect_url'           => (string) $redirectUrl,
+            'redirect_automatically' => true,
+            'with_details'           => true,
+            'metadata'               => $metadata,
+        ]);
+
+        $failed = new WP_Error('unavailable', __('The payment could not be created. Please try again later.', 'coinsnap-bitcoin-voting'), ['status' => 503]);
+        $invoiceId = is_string($invoice['invoice_id'] ?? null) ? $invoice['invoice_id'] : '';
+        if ($invoiceId === '' || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $invoiceId)) {
+            // The voter gets a general text; the provider's own reason (if it gave one) goes to the log, without the key.
+            $reason = ($invoice['error'] ?? '') === 'invoice_refused' ? (string) ($invoice['message'] ?? '') : '';
+            if ($cfg['api_key'] !== '') {
+                $reason = str_replace($cfg['api_key'], '***', $reason);
+            }
+            Coinsnap_Bitcoin_Voting_Security::log('error', 'invoice create failed', '', sprintf('status=%d message=%s', (int) ($invoice['status'] ?? 0), $reason !== '' ? $reason : '-'));
+            return $failed;
         }
 
         global $wpdb;
-        $wpdb->insert($this->table(), [
-            'payment_id'   => $invoice['id'],
+        $stored = $wpdb->insert($this->table(), [
+            'payment_id'   => $invoiceId,
             'poll_id'      => (string) $poll_id,
             'option_id'    => $option_id,
             'option_title' => $options[$option_id],
@@ -347,10 +465,50 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
             'return_token' => $reference,
             'status'       => 'pending',
         ], ['%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s']);
+        if ($stored === false) {
+            // Without the row the payment could never be counted: tell the voter now, not after paying.
+            Coinsnap_Bitcoin_Voting_Security::log('error', 'vote not stored', $invoiceId);
+            return $failed;
+        }
 
+        $answer = $this->browser_answer($invoiceId, $sats, $cfg['provider'], is_array($invoice['details'] ?? null) ? $invoice['details'] : []);
         // Where the browser goes once the payment is confirmed ('' without a confirmation page).
-        $invoice['confirmationUrl'] = $confirmationUrl;
-        return $invoice;
+        $answer['confirmationUrl'] = $confirmationUrl;
+        return $answer;
+    }
+
+    /**
+     * What the popup gets: the keys version 1.3.1 returned, each a string ('' when the provider sent nothing
+     * usable). The values come from the core, which keeps only those of the expected form (no quotes, spaces or
+     * angle brackets; links only http(s), lightning: or bitcoin:). They go to the browser as JSON.
+     */
+    private function browser_answer(string $invoiceId, int $sats, string $provider, array $details): array
+    {
+        $qr = is_array($details['qrCodes'] ?? null) ? $details['qrCodes'] : [];
+        $onchain = (string) ($details['onchainAddress'] ?? '');
+        // As in 1.3.1, the on-chain QR code is passed on only as an image the provider sent inline.
+        $bip21QR = '';
+        foreach (['bip21QR', 'bitcoinQR'] as $qrKey) {
+            if (strpos((string) ($qr[$qrKey] ?? ''), 'data:image/') === 0) {
+                $bip21QR = (string) $qr[$qrKey];
+                break;
+            }
+        }
+        return [
+            'id'               => $invoiceId,
+            'amount'           => $sats,
+            'checkoutLink'     => (string) ($details['checkoutLink'] ?? ''),
+            'lightningInvoice' => (string) ($details['lightningInvoice'] ?? ''),
+            'onchainAddress'   => $onchain,
+            // BIP21 link with the amount, for stores without Lightning (a bare address has no amount).
+            'bip21'            => Coinsnap_Bitcoin_Voting_Security::bip21((string) ($details['bip21'] ?? ''), $onchain, $sats),
+            'qrCodes'          => [
+                'lightningQR' => (string) ($qr['lightningQR'] ?? ''),
+                'bip21QR'     => $bip21QR,
+            ],
+            // A wallet link only from BTCPay's payment methods, as in 1.3.1.
+            'paymentLink'      => $provider === 'btcpay' ? (string) ($details['paymentLink'] ?? '') : '',
+        ];
     }
 
     /**
@@ -403,16 +561,38 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
      * Webhook
      * ------------------------------------------------------------------- */
 
+    /**
+     * POST coinsnap-bitcoin-voting/v1/webhook/coinsnap and /webhook/btcpay (where the core's Registrar points the
+     * webhook), and the address of version 1.3.1, /webhook, for webhooks already on their way and until the old
+     * webhook is moved (its provider is the one whose signature header the request carries). Each route checks the
+     * signature with the core before anything runs; with a core copy that is too old every webhook gets 503, so
+     * the provider sends it again later.
+     */
     public function register_webhook_endpoint()
     {
-        register_rest_route('coinsnap-bitcoin-voting/v1', '/webhook', [
-            'methods'  => ['POST'],
-            'callback' => [$this, 'handle_webhook'],
-            'permission_callback' => ['Coinsnap_Bitcoin_Voting_Security', 'check_webhook_signature'],
-        ]);
+        foreach (['/webhook' => '', '/webhook/coinsnap' => 'coinsnap', '/webhook/btcpay' => 'btcpay'] as $path => $provider) {
+            register_rest_route('coinsnap-bitcoin-voting/v1', $path, [
+                'methods'  => ['POST'],
+                'callback' => function (WP_REST_Request $request) use ($provider) {
+                    return $this->handle_webhook($request, $provider !== '' ? $provider : self::provider_of($request));
+                },
+                'permission_callback' => function (WP_REST_Request $request) use ($provider) {
+                    if (!coinsnap_bitcoin_voting_core_ok()) {
+                        return new WP_Error('unavailable', 'Unavailable', ['status' => 503]);
+                    }
+                    return WebhookHelper::check_request(coinsnap_bitcoin_voting_plugin_instance(), $provider !== '' ? $provider : self::provider_of($request), $request);
+                },
+            ]);
+        }
     }
 
-    public function handle_webhook(WP_REST_Request $request)
+    /** The old address serves both providers: BTCPay signs with BTCPay-Sig, Coinsnap with X-Coinsnap-Signature. */
+    private static function provider_of(WP_REST_Request $request): string
+    {
+        return ((string) $request->get_header('BTCPay-Sig') !== '') ? 'btcpay' : 'coinsnap';
+    }
+
+    public function handle_webhook(WP_REST_Request $request, string $provider = 'coinsnap')
     {
         $data = json_decode($request->get_body(), true);
         $invoiceId = (is_array($data) && is_string($data['invoiceId'] ?? null)) ? $data['invoiceId'] : '';
@@ -421,32 +601,8 @@ class Coinsnap_Bitcoin_Voting_Webhooks {
         }
         $claimsPaid = in_array($data['type'] ?? '', ['Settled', 'InvoiceSettled'], true);
 
-        $cfg = Coinsnap_Bitcoin_Voting_Security::config();
-        try {
-            $invoice = Coinsnap_Bitcoin_Voting_Security::fetch_invoice($cfg, $invoiceId);
-        } catch (RuntimeException $e) {
-            Coinsnap_Bitcoin_Voting_Security::log('info', 'retry: API unavailable', $invoiceId);
-            return new WP_REST_Response(null, 503);
-        }
-        if ($invoice === null || ($invoice['id'] ?? '') !== $invoiceId) {
-            Coinsnap_Bitcoin_Voting_Security::log('info', 'unknown invoice', $invoiceId);
-            return new WP_REST_Response(null, 200);
-        }
-
-        // The poll and option come from the row the server stored when it
-        // created the invoice, never from the webhook body.
-        global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE payment_id = %s", $this->table(), $invoiceId), ARRAY_A);
-        if (!$row) {
-            $row = $this->legacy_row($invoice);
-        }
-        if (!$row) {
-            Coinsnap_Bitcoin_Voting_Security::log('info', 'not ours', $invoiceId);
-            return new WP_REST_Response(null, 200);
-        }
-
-        $this->complete_vote($row, $invoice, $cfg, true, $claimsPaid);
-        return new WP_REST_Response(null, 200);
+        $result = $this->apply_invoice($invoiceId, $claimsPaid, true, $provider);
+        return new WP_REST_Response(null, $result === 'retry' ? 503 : 200);
     }
 
     /**
