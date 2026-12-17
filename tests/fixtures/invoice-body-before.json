@@ -1,0 +1,892 @@
+{
+    "coinsnap: poll in sats, no voter details": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "app.coinsnap.io",
+                "path": "/api/v1/stores/PTSTORECS/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>",
+                    "referralCode": "D19833"
+                }
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>C",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>C",
+            "lightningInvoice": "lnbc1ptptinv<n>c",
+            "onchainAddress": "bc1qptaddress000001",
+            "bip21": "bitcoin:bc1qptaddress000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "data:image/png;base64,TE4=",
+                "bip21QR": "data:image/png;base64,QlRD"
+            },
+            "paymentLink": "",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>C",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "coinsnap: poll in euro, voter details, page address": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "app.coinsnap.io",
+                "path": "/api/v1/stores/PTSTORECS/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": {
+                    "amount": 3000,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "1.5 EUR",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 3000,
+                                "total": 3000,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "customerName": "Ada Lovelace",
+                        "buyerName": "Ada Lovelace",
+                        "buyerEmail": "ada@example.org",
+                        "buyerAddress1": "Main St 7",
+                        "buyerZip": "10115",
+                        "buyerCity": "Berlin",
+                        "buyerCountry": "DE",
+                        "formFields": {
+                            "Company": "Analytical Ltd"
+                        },
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>",
+                    "buyerEmail": "ada@example.org",
+                    "referralCode": "D19833"
+                }
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>C",
+            "amount": 3000,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>C",
+            "lightningInvoice": "lnbc1ptptinv<n>c",
+            "onchainAddress": "bc1qptaddress000001",
+            "bip21": "bitcoin:bc1qptaddress000001?amount=0.00003",
+            "qrCodes": {
+                "lightningQR": "data:image/png;base64,TE4=",
+                "bip21QR": "data:image/png;base64,QlRD"
+            },
+            "paymentLink": "",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>C",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 3000,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":1,\"donor\":{\"first_name\":\"Ada\",\"last_name\":\"Lovelace\",\"email\":\"ada@example.org\",\"street\":\"Main St\",\"house_number\":\"7\",\"postal\":\"10115\",\"town\":\"Berlin\",\"country\":\"DE\",\"custom\":\"Analytical Ltd\"}}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "coinsnap: no confirmation page, page on this site": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "app.coinsnap.io",
+                "path": "/api/v1/stores/PTSTORECS/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/polls/best-wallet/"
+                    },
+                    "redirectUrl": "https://vote.test/polls/best-wallet/",
+                    "referralCode": "D19833"
+                }
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>C",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>C",
+            "lightningInvoice": "lnbc1ptptinv<n>c",
+            "onchainAddress": "bc1qptaddress000001",
+            "bip21": "bitcoin:bc1qptaddress000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "data:image/png;base64,TE4=",
+                "bip21QR": "data:image/png;base64,QlRD"
+            },
+            "paymentLink": "",
+            "confirmationUrl": ""
+        },
+        "row": {
+            "payment_id": "ptInv<n>C",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "coinsnap: no confirmation page, page on another site": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "app.coinsnap.io",
+                "path": "/api/v1/stores/PTSTORECS/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/"
+                    },
+                    "redirectUrl": "https://vote.test/",
+                    "referralCode": "D19833"
+                }
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>C",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>C",
+            "lightningInvoice": "lnbc1ptptinv<n>c",
+            "onchainAddress": "bc1qptaddress000001",
+            "bip21": "bitcoin:bc1qptaddress000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "data:image/png;base64,TE4=",
+                "bip21QR": "data:image/png;base64,QlRD"
+            },
+            "paymentLink": "",
+            "confirmationUrl": ""
+        },
+        "row": {
+            "payment_id": "ptInv<n>C",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "coinsnap: voter details sent to a poll that collects none": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "app.coinsnap.io",
+                "path": "/api/v1/stores/PTSTORECS/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>",
+                    "referralCode": "D19833"
+                }
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>C",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>C",
+            "lightningInvoice": "lnbc1ptptinv<n>c",
+            "onchainAddress": "bc1qptaddress000001",
+            "bip21": "bitcoin:bc1qptaddress000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "data:image/png;base64,TE4=",
+                "bip21QR": "data:image/png;base64,QlRD"
+            },
+            "paymentLink": "",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>C",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "btcpay: poll in sats, no voter details": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                }
+            },
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices/ptInv<n>B/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": null
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>B",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>B",
+            "lightningInvoice": "lnbc1ptbtcpayptinv<n>b",
+            "onchainAddress": "bc1qptbtcpay000001",
+            "bip21": "bitcoin:bc1qptbtcpay000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "",
+                "bip21QR": ""
+            },
+            "paymentLink": "lightning:lnbc1ptbtcpayptinv<n>b",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>B",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "btcpay: poll in euro, voter details, page address": {
+        "requests": [
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json",
+                    "x-api-key": "<api key>"
+                },
+                "body": null
+            },
+            {
+                "method": "POST",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "amount": 3000,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "1.5 EUR",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 3000,
+                                "total": 3000,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "customerName": "Ada Lovelace",
+                        "buyerName": "Ada Lovelace",
+                        "buyerEmail": "ada@example.org",
+                        "buyerAddress1": "Main St 7",
+                        "buyerZip": "10115",
+                        "buyerCity": "Berlin",
+                        "buyerCountry": "DE",
+                        "formFields": {
+                            "Company": "Analytical Ltd"
+                        },
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>",
+                    "buyerEmail": "ada@example.org"
+                }
+            },
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices/ptInv<n>B/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": null
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>B",
+            "amount": 3000,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>B",
+            "lightningInvoice": "lnbc1ptbtcpayptinv<n>b",
+            "onchainAddress": "bc1qptbtcpay000001",
+            "bip21": "bitcoin:bc1qptbtcpay000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "",
+                "bip21QR": ""
+            },
+            "paymentLink": "lightning:lnbc1ptbtcpayptinv<n>b",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>B",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 3000,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":1,\"donor\":{\"first_name\":\"Ada\",\"last_name\":\"Lovelace\",\"email\":\"ada@example.org\",\"street\":\"Main St\",\"house_number\":\"7\",\"postal\":\"10115\",\"town\":\"Berlin\",\"country\":\"DE\",\"custom\":\"Analytical Ltd\"}}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "btcpay: no confirmation page, page on this site": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/polls/best-wallet/"
+                    },
+                    "redirectUrl": "https://vote.test/polls/best-wallet/"
+                }
+            },
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices/ptInv<n>B/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": null
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>B",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>B",
+            "lightningInvoice": "lnbc1ptbtcpayptinv<n>b",
+            "onchainAddress": "bc1qptbtcpay000001",
+            "bip21": "bitcoin:bc1qptbtcpay000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "",
+                "bip21QR": ""
+            },
+            "paymentLink": "lightning:lnbc1ptbtcpayptinv<n>b",
+            "confirmationUrl": ""
+        },
+        "row": {
+            "payment_id": "ptInv<n>B",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "btcpay: no confirmation page, page on another site": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/"
+                    },
+                    "redirectUrl": "https://vote.test/"
+                }
+            },
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices/ptInv<n>B/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": null
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>B",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>B",
+            "lightningInvoice": "lnbc1ptbtcpayptinv<n>b",
+            "onchainAddress": "bc1qptbtcpay000001",
+            "bip21": "bitcoin:bc1qptbtcpay000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "",
+                "bip21QR": ""
+            },
+            "paymentLink": "lightning:lnbc1ptbtcpayptinv<n>b",
+            "confirmationUrl": ""
+        },
+        "row": {
+            "payment_id": "ptInv<n>B",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    },
+    "btcpay: voter details sent to a poll that collects none": {
+        "requests": [
+            {
+                "method": "POST",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": {
+                    "amount": 2100,
+                    "currency": "SATS",
+                    "orderId": "VTNG_<random>",
+                    "redirectAutomatically": true,
+                    "metadata": {
+                        "type": "Coinsnap Bitcoin Voting",
+                        "referralCode": "D19833",
+                        "orderNumber": "Voted for Beta",
+                        "pollId": "<poll>",
+                        "optionId": "2",
+                        "option": "Beta",
+                        "amountFiat": "2100 SATS",
+                        "itemDesc": "Vote for Beta (Best wallet)",
+                        "itemCode": "poll-<poll>-option-2",
+                        "lineItems": [
+                            {
+                                "name": "Vote for Beta (Best wallet)",
+                                "sku": "poll-<poll>-option-2",
+                                "quantity": 1,
+                                "price": 2100,
+                                "total": 2100,
+                                "currency": "SATS"
+                            }
+                        ],
+                        "pollTitle": "Best wallet",
+                        "voteOption": "Beta",
+                        "pageUrl": "https://vote.test/polls/best-wallet/",
+                        "platform": "wordpress",
+                        "plugin": "coinsnap-bitcoin-voting",
+                        "pluginVersion": "1.3.1",
+                        "language": "en_US",
+                        "orderId": "VTNG_<random>"
+                    },
+                    "checkout": {
+                        "redirectAutomatically": true,
+                        "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                    },
+                    "redirectUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+                }
+            },
+            {
+                "method": "GET",
+                "host": "btcpay.pt.test",
+                "path": "/api/v1/stores/PTSTOREBTC/invoices/ptInv<n>B/payment-methods",
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "token <api key>",
+                    "content-type": "application/json"
+                },
+                "body": null
+            }
+        ],
+        "status": 200,
+        "answer": {
+            "id": "ptInv<n>B",
+            "amount": 2100,
+            "checkoutLink": "https://pay.pt.test/i/ptInv<n>B",
+            "lightningInvoice": "lnbc1ptbtcpayptinv<n>b",
+            "onchainAddress": "bc1qptbtcpay000001",
+            "bip21": "bitcoin:bc1qptbtcpay000001?amount=0.000021",
+            "qrCodes": {
+                "lightningQR": "",
+                "bip21QR": ""
+            },
+            "paymentLink": "lightning:lnbc1ptbtcpayptinv<n>b",
+            "confirmationUrl": "https://vote.test/?p=1&cbv_ref=<reference>"
+        },
+        "row": {
+            "payment_id": "ptInv<n>B",
+            "poll_id": "<poll>",
+            "option_id": 2,
+            "option_title": "Beta",
+            "amount": 2100,
+            "currency": "SATS",
+            "donor_data": "{\"public_donor\":0,\"donor\":[]}",
+            "return_token": "<reference>",
+            "status": "pending"
+        }
+    }
+}
