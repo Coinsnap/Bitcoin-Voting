@@ -133,7 +133,7 @@ class Coinsnap_Bitcoin_Voting_Settings {
 
     /** Shown instead of a core page when another plugin loaded a copy of the core that is too old (see coinsnap_bitcoin_voting_core_ok()). */
     private function old_core_notice(){
-        echo '<div class="wrap"><h1>Coinsnap Bitcoin Voting</h1><div class="notice notice-error inline"><p>'
+        echo '<div class="wrap"><h1>Coinsnap Voting</h1><div class="notice notice-error inline"><p>'
             . esc_html__('Another Coinsnap plugin on this site loaded an older version of the shared Coinsnap library. This page is not shown with it, and no votes are taken until it is updated. Update all Coinsnap plugins, then reload this page. The saved settings are kept.', 'coinsnap-bitcoin-voting')
             . '</p></div></div>';
     }
