@@ -26,13 +26,16 @@ class Coinsnap_Bitcoin_Voting_Settings {
     }
 
     public function coinsnap_bitcoin_voting_add_admin_menu(){
+        // Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+        // double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+        $menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cGF0aCBkPSJNNCAxM2gxNmwxIDdIM3pNOCAxM2wtMi00IDktNiA0IDYtNSA0TTEwIDhsMiAxIDMtM004IDE2aDgiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
         add_menu_page(
-            'Coinsnap Bitcoin Voting',
-            'Coinsnap Bitcoin Voting',
+            'Coinsnap Voting',
+            'Coinsnap Voting',
             'manage_options',
             'coinsnap-bitcoin-voting',
             [$this, 'render_settings_page'],
-            plugin_dir_url(dirname(__FILE__)) . 'assets/images/bitcoin.svg',
+            $menu_icon,
             100
         );
         add_submenu_page(
