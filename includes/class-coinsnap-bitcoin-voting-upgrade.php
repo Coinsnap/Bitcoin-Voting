@@ -78,10 +78,11 @@ class Coinsnap_Bitcoin_Voting_Upgrade {
      */
     private static function drop_foreign_ngrok(): void {
         $o = get_option(self::SETTINGS_OPTION, null);
-        if (!is_array($o) || !array_key_exists('ngrok_url', $o) || self::local_site()) {
+        if (!is_array($o) || (string) ($o['ngrok_url'] ?? '') === '' || self::local_site()) {
             return;
         }
-        unset($o['ngrok_url']);
+        // Emptied, not removed: the core's rule for saved settings puts a missing key back from the stored value.
+        $o['ngrok_url'] = '';
         // This write must not register a webhook or call an API.
         Coinsnap_Bitcoin_Voting::$adoptingSettings = true;
         try {
@@ -245,6 +246,13 @@ class Coinsnap_Bitcoin_Voting_Upgrade {
         $all = is_array($all) ? $all : [];
         $events = array_values(array_filter((array) $core->get('webhook_events', []), 'is_string'));
         $error = '';
+        // What must never reach a log or a notice, whichever provider's answer repeats it.
+        $private = array_filter([(string) $s['coinsnap_api_key'], (string) $s['btcpay_api_key']], 'strlen');
+        foreach ($all as $r) {
+            if (is_array($r) && is_string($r['secret'] ?? null) && $r['secret'] !== '') {
+                $private[] = $r['secret'];
+            }
+        }
         foreach (['coinsnap', 'btcpay'] as $provider) {
             if (!isset($move[$provider]) && !isset($old130[$provider])) {
                 continue;
@@ -275,9 +283,14 @@ class Coinsnap_Bitcoin_Voting_Upgrade {
             };
             $record = (isset($all[$provider]) && is_array($all[$provider])) ? $all[$provider] : [];
             $secret = is_string($record['secret'] ?? null) ? $record['secret'] : '';
-            $fail = function (int $code, string $text, array $json, string $what) use ($key, $secret, $provider): string {
+            $fail = function (int $code, string $text, array $json, string $what) use ($private, $provider): string {
                 $msg = is_string($json['message'] ?? null) ? $json['message'] : '';
-                $safe = (($key !== '' && false !== strpos($text, $key)) || ($secret !== '' && false !== strpos($text, $secret))) ? 'refused' : mb_substr(trim(sanitize_text_field($msg)), 0, 200);
+                $safe = mb_substr(trim(sanitize_text_field($msg)), 0, 200);
+                foreach ($private as $p) {
+                    if (false !== strpos($text, $p)) {
+                        $safe = 'refused';
+                    }
+                }
                 Coinsnap_Bitcoin_Voting_Security::log('error', 'webhook move failed', '', sprintf('provider=%s step=%s status=%d message=%s', $provider, $what, $code, $safe !== '' ? $safe : '-'));
                 return ($code === 0 || $code >= 500) ? 'API unavailable' : ($safe !== '' ? $safe : 'refused (HTTP ' . $code . ')');
             };
