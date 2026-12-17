@@ -24,9 +24,10 @@ if(!defined('COINSNAP_SERVER_URL')){define( 'COINSNAP_SERVER_URL', 'https://app.
 if(!defined('COINSNAP_API_PATH')){define( 'COINSNAP_API_PATH', '/api/v1/');}
 if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );}
 
-// Shared Coinsnap core library (namespace CoinsnapCore): settings page, admin styles, log files.
-// Payments do not go through it: invoices, webhooks and the paid check are in
-// includes/class-coinsnap-bitcoin-voting-security.php.
+// Shared Coinsnap core library (namespace CoinsnapCore): invoices, webhooks (registration and
+// signatures), the paid check with its amount records, BTCPay "Generate API key", exchange rates,
+// the settings page, admin styles and log files. The plugin keeps what is its own: polls, the
+// price of a vote, the votes table and when a vote counts (see Coinsnap_Bitcoin_Voting_Webhooks).
 // Installed with Composer (coinsnap/coinsnap-core) and committed in vendor/. Only the core's own
 // bootstrap is included, never Composer's autoloader: when several plugins bundle the core, the
 // bootstrap runs the newest copy. Core classes and coinsnap_core_*() are used on plugins_loaded or
@@ -34,7 +35,13 @@ if(!defined('COINSNAP_SERVER_PATH')){define( 'COINSNAP_SERVER_PATH', 'stores' );
 require_once COINSNAP_BITCOIN_VOTING_PLUGIN_PATH . 'vendor/coinsnap/coinsnap-core/coinsnap-core.php';
 
 /**
- * This plugin's configuration for the shared core.
+ * This plugin's configuration for the shared core. Call on plugins_loaded or later only.
+ *
+ * The option, the REST namespace and the BTCPay callback endpoint are the names of version 1.3.1,
+ * so saved settings and the BTCPay "Generate API key" return address keep working. The webhook
+ * record is new (Coinsnap_Bitcoin_Voting_Upgrade fills it from the secrets 1.3.1 stored):
+ * "cbv_webhook" may still hold the record of version 1.3.0, whose webhook pointed to an address
+ * that never existed.
  */
 function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance {
     static $inst = null;
@@ -42,10 +49,16 @@ function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance
         $inst = new \CoinsnapCore\PluginInstance([
             'plugin_name'              => 'Coinsnap Bitcoin Voting',
             'option_key'               => 'coinsnap_bitcoin_voting_options',
-            'webhook_key'              => 'cbv_webhook',
+            'webhook_key'              => 'coinsnap_bitcoin_voting_webhook',
             'rest_namespace'           => 'coinsnap-bitcoin-voting/v1',
-            'table_suffix'             => 'voting_payments',
-            'referral_code'            => COINSNAP_BITCOIN_VOTING_REFERRAL_CODE,
+            // The name of a table that is never created: the plugin has no core payment table. The
+            // votes table {prefix}voting_payments (other columns) stays the only ledger, and the core
+            // then tells this plugin's invoices by its amount records alone.
+            'table_suffix'             => 'coinsnap_voting_payments',
+            // The only event the plugin acts on and the only one 1.3.1 registered (BTCPay: InvoiceSettled).
+            'webhook_events'           => ['Settled'],
+            // The code version 1.3.1 sent with every Coinsnap invoice.
+            'referral_code'            => Coinsnap_Bitcoin_Voting_Security::REFERRAL_CODE,
             'text_domain'              => 'coinsnap-bitcoin-voting',
             'log_dir_name'             => 'cbv-logs',
             'log_file_name'            => 'cbv.log',
@@ -61,38 +74,58 @@ function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance
 }
 
 /**
- * Only one copy of the shared core runs per site: the newest copy bundled by the active Coinsnap
- * plugins, unless another plugin used an older copy before this one could register (the core then
- * shows administrators a notice naming that plugin). A copy older than 1.1.0 prints the saved API
- * keys into the settings page, so with it the settings page is not shown (see
- * Coinsnap_Bitcoin_Voting_Settings) and the plugin's log file is not written. Votes are not
- * affected: invoices, webhooks and the paid check are this plugin's own code.
+ * Whether the running copy of the shared core can take payments for this plugin.
+ *
+ * Only one copy of the core runs per site: the newest copy bundled by the active Coinsnap plugins,
+ * unless another plugin used an older copy before this one could register (the core then shows
+ * administrators a notice naming that plugin). The plugin needs core 1.3.0 (webhook registrar,
+ * payment details, amount records with clean-up). With an older copy no invoice is created, every
+ * webhook is answered 503 (the provider sends it again later), no webhook is registered and the
+ * core's admin pages are not shown (a copy older than 1.1.0 printed the saved API keys).
  * Call on plugins_loaded or later only: coinsnap_core_usable() fixes the running copy.
  */
 function coinsnap_bitcoin_voting_core_ok(): bool {
     return function_exists('coinsnap_core_usable')
         && coinsnap_core_usable()
-        && method_exists('\\CoinsnapCore\\Rest\\WebhookHelper', 'check_request');
+        && version_compare((string) coinsnap_core_active()['version'], '1.3.0', '>=')
+        && class_exists('\\CoinsnapCore\\Webhook\\Registrar')
+        && method_exists('\\CoinsnapCore\\Webhook\\InvoiceCheck', 'delete_all');
 }
 
 // Plugin settings
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-security.php';
+require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-upgrade.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-polls.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-public-donors.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-settings.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-shortcode-voting.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-webhooks.php';
-require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-client.php';
 require_once plugin_dir_path(__FILE__) . 'includes/class-coinsnap-bitcoin-voting-confirmation.php';
 
 register_activation_hook(__FILE__, 'coinsnap_bitcoin_voting_activate');
 register_deactivation_hook(__FILE__, 'coinsnap_bitcoin_voting_deactivate');
 
 function coinsnap_bitcoin_voting_deactivate(){
+    wp_clear_scheduled_hook('coinsnap_bitcoin_voting_purge');
     flush_rewrite_rules();
 }
 
-define('COINSNAP_BITCOIN_VOTING_DB_VERSION', '3');
+// Once a day: the core's clean-up of old amount records (the core runs it only inside
+// Registrar::ensure(), which this plugin calls on administrators' actions only).
+add_action('coinsnap_bitcoin_voting_purge', function () {
+    if (coinsnap_bitcoin_voting_core_ok()) {
+        \CoinsnapCore\Webhook\InvoiceCheck::purge(coinsnap_bitcoin_voting_plugin_instance());
+    }
+});
+add_action('init', function () {
+    if (!wp_next_scheduled('coinsnap_bitcoin_voting_purge') && coinsnap_bitcoin_voting_core_ok()) {
+        wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'coinsnap_bitcoin_voting_purge');
+    }
+});
+
+// '3': the votes table with its unique key and return_token (1.3.1); '4': payments moved to
+// coinsnap-core (Coinsnap_Bitcoin_Voting_Upgrade).
+define('COINSNAP_BITCOIN_VOTING_DB_VERSION', '4');
 
 function coinsnap_bitcoin_voting_create_voting_payments_table(){
     global $wpdb;
@@ -134,7 +167,11 @@ function coinsnap_bitcoin_voting_create_voting_payments_table(){
     if (!get_option(Coinsnap_Bitcoin_Voting_Security::UPGRADED_AT)) {
         update_option(Coinsnap_Bitcoin_Voting_Security::UPGRADED_AT, time(), false);
     }
-    update_option('coinsnap_bitcoin_voting_db_version', COINSNAP_BITCOIN_VOTING_DB_VERSION, false);
+    // Never lowers the version: a site already moved to coinsnap-core ('4') stays there.
+    $version = (string) get_option('coinsnap_bitcoin_voting_db_version', '');
+    if ($version === '' || version_compare($version, '3', '<')) {
+        update_option('coinsnap_bitcoin_voting_db_version', '3', false);
+    }
 }
 
 /**
@@ -167,12 +204,15 @@ function coinsnap_bitcoin_voting_adopt_settings(bool $fromDevBuild){
 }
 
 /**
- * Runs once per database version, on the first request after an update, and on activation
- * (a plugin replaced while it was inactive is upgraded there).
+ * The steps up to database version '3' (the votes table, the settings names, the voter posts). Runs
+ * on the first request after an update from a version before 1.3.1, and on activation (a plugin
+ * replaced while it was inactive is upgraded there). The move to coinsnap-core ('4') follows on
+ * plugins_loaded, see Coinsnap_Bitcoin_Voting_Upgrade: activation may run on another plugin's
+ * older copy of the core, so nothing of the core is used there.
  */
 function coinsnap_bitcoin_voting_upgrade(bool $activating = false){
     $dbVersion = get_option('coinsnap_bitcoin_voting_db_version');
-    $current = ($dbVersion === COINSNAP_BITCOIN_VOTING_DB_VERSION);
+    $current = (is_string($dbVersion) && $dbVersion !== '' && version_compare($dbVersion, '3', '>='));
     if (!$current) {
         // Version "2" was only ever set by 1.3.1 development builds, which read "provider" / "btcpay_url".
         coinsnap_bitcoin_voting_adopt_settings($dbVersion === '2');
@@ -195,6 +235,7 @@ function coinsnap_bitcoin_voting_activate(){
 
 add_action('plugins_loaded', function () {
     coinsnap_bitcoin_voting_upgrade();
+    Coinsnap_Bitcoin_Voting_Upgrade::maybe_run();
 });
 
 class Coinsnap_Bitcoin_Voting
@@ -215,24 +256,68 @@ class Coinsnap_Bitcoin_Voting
         add_action('admin_notices', [$this, 'webhookNotice']);
     }
 
+    /**
+     * Connect the webhook with the core's Registrar (not forced). Callers check capability and nonce (6.5).
+     * A webhook of version 1.3.1 that still points to the old address is moved first; while that move is
+     * pending the Registrar is not asked (it would create a second webhook), and the old address keeps
+     * receiving with the saved secret.
+     *
+     * @param bool $now An administrator asked for it: try at once, even within the wait after a refusal.
+     * @return array Registrar::ensure() result: ok, changed, reason, status.
+     */
+    public static function connect_webhook(bool $now = false): array {
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            return ['ok' => false, 'changed' => false, 'reason' => 'not available', 'status' => 0];
+        }
+        $core = coinsnap_bitcoin_voting_plugin_instance();
+        $provider = Coinsnap_Bitcoin_Voting_Security::config()['provider'];
+        if ($now) {
+            delete_transient(Coinsnap_Bitcoin_Voting_Upgrade::MOVE_WAIT);
+        }
+        Coinsnap_Bitcoin_Voting_Upgrade::move_old_webhooks();
+        if (Coinsnap_Bitcoin_Voting_Upgrade::move_pending($provider)) {
+            // Not "connected": the provider still sends to the address of 1.3.1 (which keeps working) and refused the move.
+            $why = Coinsnap_Bitcoin_Voting_Upgrade::move_error();
+            return ['ok' => false, 'changed' => false, 'reason' => 'the webhook of the previous version could not be moved to the new address yet' . ($why !== '' ? ': ' . $why : ''), 'status' => 0];
+        }
+        if ($now) {
+            delete_transient(\CoinsnapCore\Webhook\Registrar::backoff_key($core));
+        }
+        return \CoinsnapCore\Webhook\Registrar::ensure($core);
+    }
+
+    /** Why the webhook is not connected, in the provider's words ('' when unknown). Plain text, for administrators. */
+    public static function webhook_error(): string {
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            return '';
+        }
+        if (Coinsnap_Bitcoin_Voting_Upgrade::move_pending(Coinsnap_Bitcoin_Voting_Security::config()['provider'])) {
+            $why = Coinsnap_Bitcoin_Voting_Upgrade::move_error();
+            if ($why !== '') {
+                return $why;
+            }
+        }
+        return \CoinsnapCore\Webhook\Registrar::last_error(coinsnap_bitcoin_voting_plugin_instance());
+    }
+
     /** Admin action: check capability and nonce before any API call (6.5). */
     public function registerWebhookAction(){
         if (!current_user_can('manage_options')) {
             wp_die(esc_html__('Forbidden', 'coinsnap-bitcoin-voting'), '', ['response' => 403]);
         }
         check_admin_referer('coinsnap_bitcoin_voting_register_webhook');
-        $ok = Coinsnap_Bitcoin_Voting_Security::register_webhook();
+        $ok = !empty(self::connect_webhook(true)['ok']);
         wp_safe_redirect(add_query_arg('voting_webhook', $ok ? 'ok' : 'failed', admin_url('admin.php?page=coinsnap-bitcoin-voting')));
         exit;
     }
 
-    /** Settings were saved through options.php (capability and nonce checked by WordPress) or the connect callback. */
+    /** Settings were saved through options.php (capability and nonce checked by WordPress). */
     public function credentialsAdded($option, $value){
         $this->credentialsChanged([], $value);
     }
 
     public function credentialsChanged($old, $new){
-        if (self::$adoptingSettings || !current_user_can('manage_options')) {
+        if (self::$adoptingSettings || !current_user_can('manage_options') || !coinsnap_bitcoin_voting_core_ok()) {
             return;
         }
         $keys = ['payment_provider', 'coinsnap_store_id', 'coinsnap_api_key', 'btcpay_host', 'btcpay_store_id', 'btcpay_api_key', 'ngrok_url'];
@@ -240,9 +325,10 @@ class Coinsnap_Bitcoin_Voting
         $new = (array) $new;
         foreach ($keys as $k) {
             if (($old[$k] ?? '') !== ($new[$k] ?? '')) {
-                if (!Coinsnap_Bitcoin_Voting_Security::register_webhook() && function_exists('add_settings_error')) {
-                    $reason = Coinsnap_Bitcoin_Voting_Security::webhook_error();
-                    if ($reason !== '') {
+                $result = self::connect_webhook();
+                if (empty($result['ok']) && function_exists('add_settings_error')) {
+                    $reason = (string) ($result['reason'] ?? '');
+                    if ($reason !== '' && $reason !== \CoinsnapCore\Webhook\Registrar::NOT_CONFIGURED) {
                         // settings_errors() prints the message as HTML, so it is escaped here.
                         add_settings_error('coinsnap_bitcoin_voting_settings', 'webhook_failed',
                             esc_html(__('Could not connect the webhook.', 'coinsnap-bitcoin-voting') . ' ' . $this->webhookReasonText($reason)), 'error');
@@ -256,7 +342,7 @@ class Coinsnap_Bitcoin_Voting
     /** "Coinsnap answered: <reason>", for an administrator. */
     public function webhookReasonText(string $reason): string {
         $provider = (Coinsnap_Bitcoin_Voting_Security::config()['provider'] === 'btcpay') ? 'BTCPay Server' : 'Coinsnap';
-        /* translators: 1: Coinsnap or BTCPay Server, 2: the reason the provider gave, e.g. "HTTP 400: Webhook URL must be a valid HTTPS URL." */
+        /* translators: 1: Coinsnap or BTCPay Server, 2: the reason the provider gave, e.g. "Webhook URL must be a valid HTTPS URL." */
         return sprintf(__('%1$s answered: %2$s', 'coinsnap-bitcoin-voting'), $provider, $reason);
     }
 
@@ -264,13 +350,21 @@ class Coinsnap_Bitcoin_Voting
         if (!current_user_can('manage_options')) {
             return;
         }
-        $cfg = Coinsnap_Bitcoin_Voting_Security::config();
-        if (!Coinsnap_Bitcoin_Voting_Security::is_configured($cfg) || Coinsnap_Bitcoin_Voting_Security::get_secret($cfg) !== '') {
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            $running = function_exists('coinsnap_core_active') ? (string) coinsnap_core_active()['version'] : '';
+            echo '<div class="notice notice-error"><p>' . esc_html(sprintf(
+                /* translators: %s: version of the Coinsnap payment library that runs on the site */
+                __('Bitcoin Voting takes no votes: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it.', 'coinsnap-bitcoin-voting'),
+                $running !== '' ? $running : '?')) . '</p></div>';
+            return;
+        }
+        $core = coinsnap_bitcoin_voting_plugin_instance();
+        if (!Coinsnap_Bitcoin_Voting_Security::is_configured(Coinsnap_Bitcoin_Voting_Security::config()) || \CoinsnapCore\Webhook\Registrar::is_connected($core)) {
             return;
         }
         $url = wp_nonce_url(admin_url('admin-post.php?action=coinsnap_bitcoin_voting_register_webhook'), 'coinsnap_bitcoin_voting_register_webhook');
         // Why the last attempt failed, in the provider's own words (e.g. the site is not reachable over HTTPS).
-        $reason = Coinsnap_Bitcoin_Voting_Security::webhook_error();
+        $reason = self::webhook_error();
         printf('<div class="notice notice-warning"><p>%s %s<a class="button" href="%s">%s</a></p></div>',
             esc_html__('Bitcoin Voting: votes are not counted until the webhook is connected.', 'coinsnap-bitcoin-voting'),
             $reason !== '' ? esc_html($this->webhookReasonText($reason)) . ' ' : '',
@@ -278,20 +372,39 @@ class Coinsnap_Bitcoin_Voting
             esc_html__('Connect webhook', 'coinsnap-bitcoin-voting'));
     }
 
-    /** "Re-register Webhook" on the settings page (shown with log level Debug). Capability and nonce first (6.5). */
+    /**
+     * "Re-register Webhook" on the settings page (shown with log level Debug): forced, a new webhook with a
+     * new secret. Capability and nonce first (6.5).
+     */
     public function reregisterWebhookAjax(){
         $nonce = (string) filter_input(INPUT_POST, 'apiNonce', FILTER_SANITIZE_FULL_SPECIAL_CHARS);
         if (!current_user_can('manage_options') || !wp_verify_nonce($nonce, 'coinsnap-ajax-nonce')) {
             wp_send_json_error('Unauthorized', 403);
         }
-        if (Coinsnap_Bitcoin_Voting_Security::register_webhook()) {
-            wp_send_json_success(['message' => __('Webhook connected.', 'coinsnap-bitcoin-voting'), 'id' => Coinsnap_Bitcoin_Voting_Security::webhook_id()]);
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            wp_send_json_error(__('The Coinsnap payment library on this site is too old.', 'coinsnap-bitcoin-voting'));
         }
-        $reason = Coinsnap_Bitcoin_Voting_Security::webhook_error();
-        // The page prints this as text.
-        wp_send_json_error(__('Could not connect the webhook.', 'coinsnap-bitcoin-voting') . ($reason !== '' ? ' ' . $this->webhookReasonText($reason) : ''));
+        $core = coinsnap_bitcoin_voting_plugin_instance();
+        $provider = Coinsnap_Bitcoin_Voting_Security::config()['provider'];
+        delete_transient(Coinsnap_Bitcoin_Voting_Upgrade::MOVE_WAIT);
+        Coinsnap_Bitcoin_Voting_Upgrade::move_old_webhooks();
+        if (Coinsnap_Bitcoin_Voting_Upgrade::move_pending($provider)) {
+            wp_send_json_error(__('The webhook of the previous version could not be moved yet. Try again in an hour.', 'coinsnap-bitcoin-voting'));
+        }
+        $result = \CoinsnapCore\Webhook\Registrar::ensure($core, true);
+        if (empty($result['ok'])) {
+            $reason = (string) ($result['reason'] ?? '');
+            // The page prints this as text.
+            wp_send_json_error(__('Could not connect the webhook.', 'coinsnap-bitcoin-voting') . ($reason !== '' ? ' ' . $this->webhookReasonText($reason) : ''));
+        }
+        $record = get_option($core->webhook_key(), []);
+        wp_send_json_success(['message' => __('Webhook connected.', 'coinsnap-bitcoin-voting'), 'id' => (string) (is_array($record) ? ($record[$provider]['id'] ?? '') : '')]);
     }
 
+    /**
+     * Connection status for the settings page and the poll edit screen (the poll's currency gives the
+     * minimum shown). Capability and nonce first; every provider call inside a \Throwable catch (6.6).
+     */
     public function coinsnapConnectionHandler(){
         if ( !current_user_can( 'manage_options' ) ) {
             wp_die('Unauthorized!', '', ['response' => 403]);
@@ -300,154 +413,105 @@ class Coinsnap_Bitcoin_Voting
         if ( !wp_verify_nonce( $_nonce, 'coinsnap-ajax-nonce' ) ) {
             wp_die('Unauthorized!', '', ['response' => 401]);
         }
-        
-        $response = [
-            'result' => false,
-            'message' => __('Empty gateway URL or API Key', 'coinsnap-bitcoin-voting')
-        ];
-        
-        $coinsnap_bitcoin_voting_data = get_option('coinsnap_bitcoin_voting_options', []);
-        
-        $_provider = Coinsnap_Bitcoin_Voting_Security::config()['provider'];
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            $this->sendJsonResponse([
+                'result' => false,
+                'message' => __('Coinsnap Bitcoin Voting: the Coinsnap payment library on this site is too old; no votes are taken.', 'coinsnap-bitcoin-voting'),
+            ]);
+        }
+
+        $cfg = Coinsnap_Bitcoin_Voting_Security::config();
+        $_provider = $cfg['provider'];
         // The poll being edited decides the currency of the "min order amount" hint; EUR on the settings page.
         $_post_id = absint(filter_input(INPUT_POST,'apiPost',FILTER_SANITIZE_NUMBER_INT));
         $currency = ($_post_id > 0) ? (string) get_post_meta($_post_id, '_coinsnap_bitcoin_voting_polls_currency', true) : '';
         if ($currency === '') {
             $currency = 'EUR';
         }
-        $client = new Coinsnap_Bitcoin_Voting_Client();
-        
-        if($_provider === 'btcpay'){
-            try {
-                
-                $storePaymentMethods = $client->getStorePaymentMethods($this->getApiUrl(), $this->getApiKey(), $this->getStoreId());
+
+        try {
+            if($_provider === 'btcpay'){
+                $storePaymentMethods = \CoinsnapCore\Admin\AjaxHandlers::get_store_payment_methods($cfg['url'], $cfg['api_key'], $cfg['store_id']);
 
                 if (($storePaymentMethods['code'] ?? 0) === 200) {
-                    if($storePaymentMethods['result']['onchain'] && !$storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'bitcoin','calculation');
+                    if(!empty($storePaymentMethods['result']['onchain']) && empty($storePaymentMethods['result']['lightning'])){
+                        $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0, $currency, 'bitcoin', 'calculation');
                     }
-                    elseif($storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'lightning','calculation');
+                    elseif(!empty($storePaymentMethods['result']['lightning'])){
+                        $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0, $currency, 'lightning', 'calculation');
                     }
                 }
             }
-            catch (\Throwable $e) {
-                $response = [
-                        'result' => false,
-                        'message' => __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting')
-                ];
-                $this->sendJsonResponse($response);
+            else {
+                $checkInvoice = \CoinsnapCore\Util\ExchangeRates::check_payment_data(0.0, $currency, 'coinsnap', 'calculation');
             }
         }
-        else {
-            $checkInvoice = $client->checkPaymentData(0,$currency,'coinsnap','calculation');
+        catch (\Throwable $e) {
+            $this->sendJsonResponse([
+                'result' => false,
+                'message' => __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting')
+            ]);
         }
-        
-        if(isset($checkInvoice) && $checkInvoice['result']){
+
+        if(isset($checkInvoice) && !empty($checkInvoice['result'])){
             $connectionData = __('Min order amount is', 'coinsnap-bitcoin-voting') .' '. $checkInvoice['min_value'].' '.$currency;
         }
         else {
             $connectionData = __('No payment method is configured', 'coinsnap-bitcoin-voting');
         }
-        
-        $_message_disconnected = ($_provider !== 'btcpay')? 
+
+        $_message_disconnected = ($_provider !== 'btcpay')?
             __('Coinsnap Bitcoin Voting: Coinsnap server is disconnected', 'coinsnap-bitcoin-voting') :
             __('Coinsnap Bitcoin Voting: BTCPay server is disconnected', 'coinsnap-bitcoin-voting');
         $_message_connected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Voting: Coinsnap server is connected', 'coinsnap-bitcoin-voting') : 
+            __('Coinsnap Bitcoin Voting: Coinsnap server is connected', 'coinsnap-bitcoin-voting') :
             __('Coinsnap Bitcoin Voting: BTCPay server is connected', 'coinsnap-bitcoin-voting');
-        
-        if( wp_verify_nonce($_nonce,'coinsnap-ajax-nonce') ){
-            $response = ['result' => false,'message' => $_message_disconnected];
 
-            try {
-                $this_store = $client->getStore($this->getApiUrl(), $this->getApiKey(), $this->getStoreId());
-                
-                if ($this_store['code'] !== 200) {
-                    $this->sendJsonResponse($response);
-                }
-                
-                else {
-                    $hasWebhook = Coinsnap_Bitcoin_Voting_Security::get_secret(Coinsnap_Bitcoin_Voting_Security::config()) !== '';
-                    $webhookText = $hasWebhook
-                        ? __('Webhook: connected', 'coinsnap-bitcoin-voting')
-                        : __('Webhook: not connected', 'coinsnap-bitcoin-voting');
-                    $webhookReason = $hasWebhook ? '' : Coinsnap_Bitcoin_Voting_Security::webhook_error();
-                    if ($webhookReason !== '') {
-                        // The settings page's script inserts the message as HTML, so the reason is escaped here.
-                        $webhookText .= '. ' . esc_html($this->webhookReasonText($webhookReason));
-                    }
-                    $response = ['result' => $hasWebhook,'message' => $_message_connected.' ('.$connectionData.'). '.$webhookText];
-                    $this->sendJsonResponse($response);
-                }
-            }
-            catch (\Throwable $e) {
-                $response['message'] =  __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting');
-            }
+        $response = ['result' => false,'message' => $_message_disconnected];
 
-            $this->sendJsonResponse($response);
-        }            
+        try {
+            $core = coinsnap_bitcoin_voting_plugin_instance();
+            $this_store = \CoinsnapCore\Util\ProviderFactory::create($core, $_provider)->get_store();
+            if (($this_store['code'] ?? 0) !== 200) {
+                $this->sendJsonResponse($response);
+            }
+            // Report only; the webhook is connected by an administrator's action, not on page views.
+            $hasWebhook = \CoinsnapCore\Webhook\Registrar::is_connected($core);
+            $webhookText = $hasWebhook
+                ? __('Webhook: connected', 'coinsnap-bitcoin-voting')
+                : __('Webhook: not connected', 'coinsnap-bitcoin-voting');
+            $webhookReason = $hasWebhook ? '' : self::webhook_error();
+            if ($webhookReason !== '') {
+                // The settings page's script inserts the message as HTML, so the reason is escaped here.
+                $webhookText .= '. ' . esc_html($this->webhookReasonText($webhookReason));
+            }
+            $response = ['result' => $hasWebhook,'message' => $_message_connected.' ('.$connectionData.'). '.$webhookText];
+        }
+        catch (\Throwable $e) {
+            $response['message'] =  __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting');
+        }
+
+        $this->sendJsonResponse($response);
     }
-    
+
     public function sendJsonResponse(array $response): void {
         echo wp_json_encode($response);
         exit();
     }
     
-    // The same settings as the rest of the plugin: a missing value is '', not a PHP warning.
-    private function getApiKey() {
-        return Coinsnap_Bitcoin_Voting_Security::config()['api_key'];
-    }
-    
-    private function getStoreId() {
-        return Coinsnap_Bitcoin_Voting_Security::config()['store_id'];
-    }
-    
-    public function getApiUrl() {
-        return Coinsnap_Bitcoin_Voting_Security::config()['url'];
-    }
-    
+    /**
+     * AJAX: BTCPay "Generate API key". Capability first; the core checks the nonce, hands out a one-time
+     * state for this server address and asks BTCPay for exactly the four store permissions. The address is
+     * saved only by the callback, together with a key BTCPay confirmed for it (6.14).
+     */
     public function btcpayApiUrlHandler(){
-            if ( !current_user_can( 'manage_options' ) ) {
-                wp_die('Unauthorized!', '', ['response' => 403]);
-            }
-            $_nonce = (string) filter_input(INPUT_POST,'apiNonce',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
-            if ( !wp_verify_nonce( $_nonce, 'coinsnap-ajax-nonce' ) ) {
-                wp_die('Unauthorized!', '', ['response' => 401]);
-            }
-
-            $host = filter_var(trim((string) filter_input(INPUT_POST,'host',FILTER_UNSAFE_RAW)), FILTER_VALIDATE_URL);
-            if ($host === false || (substr( $host, 0, 7 ) !== "http://" && substr( $host, 0, 8 ) !== "https://")) {
-                wp_send_json_error("Error validating BTCPayServer URL.");
-            }
-            $host = rtrim($host, '/');
-
-            try {
-                $state = Coinsnap_Bitcoin_Voting_Security::btcpay_start_state();
-                $url = $this->getAuthorizeUrl(
-                    $host,
-                    Coinsnap_Bitcoin_Voting_Security::BTCPAY_PERMISSIONS,
-                    'CoinsnapBitcoinVoting',
-                    true,
-                    true,
-                    add_query_arg(['voting-btcpay-settings-callback' => '1', 'state' => $state], home_url('/')),
-                    'coinsnap-bitcoin-voting'
-                );
-
-                // A key belongs to one server: a new server URL drops the stored key (6.14).
-                $stored = (array) get_option('coinsnap_bitcoin_voting_options', []);
-                $update = ['btcpay_host' => $host];
-                if (rtrim((string) ($stored['btcpay_host'] ?? ''), '/') !== $host) {
-                    $update['btcpay_api_key'] = '';
-                    $update['btcpay_store_id'] = '';
-                }
-                coinsnap_settings_update('coinsnap_bitcoin_voting_options', $update);
-
-                wp_send_json_success(['url' => $url]);
-            }
-            catch (\Throwable $e) {
-                wp_send_json_error("Error processing Ajax request.");
-            }
+        if ( !current_user_can( 'manage_options' ) ) {
+            wp_die('Unauthorized!', '', ['response' => 403]);
+        }
+        if (!coinsnap_bitcoin_voting_core_ok()) {
+            wp_send_json_error('The Coinsnap payment library on this site is too old.');
+        }
+        \CoinsnapCore\Admin\AjaxHandlers::handle_btcpay_url(coinsnap_bitcoin_voting_plugin_instance());
     }
 
     function coinsnap_bitcoin_voting_enqueue_scripts(){
@@ -522,127 +586,32 @@ class Coinsnap_Bitcoin_Voting
             wp_die(esc_html__('Security check failed', 'coinsnap-bitcoin-voting'));
         }
     }
-    
-    public function getAuthorizeUrl(string $baseUrl, array $permissions, ?string $applicationName, ?bool $strict, ?bool $selectiveStores, ?string $redirectToUrlAfterCreation, ?string $applicationIdentifier): string
-    {
-        $url = rtrim($baseUrl, '/') . '/api-keys/authorize';
-
-        $params = [];
-        $params['permissions'] = $permissions;
-        $params['applicationName'] = $applicationName;
-        $params['strict'] = $strict;
-        $params['selectiveStores'] = $selectiveStores;
-        $params['redirect'] = $redirectToUrlAfterCreation;
-        $params['applicationIdentifier'] = $applicationIdentifier;
-
-        // Take out NULL values
-        $params = array_filter($params, function ($value) {
-            return $value !== null;
-        });
-
-        $queryParams = [];
-
-        foreach ($params as $param => $value) {
-            if ($value === true) {
-                $value = 'true';
-            }
-            if ($value === false) {
-                $value = 'false';
-            }
-
-            if (is_array($value)) {
-                foreach ($value as $item) {
-                    if ($item === true) {
-                        $item = 'true';
-                    }
-                    if ($item === false) {
-                        $item = 'false';
-                    }
-                    $queryParams[] = $param . '=' . urlencode((string)$item);
-                }
-            } else {
-                $queryParams[] = $param . '=' . urlencode((string)$value);
-            }
-        }
-
-        $queryParams = implode("&", $queryParams);
-        $url .= '?' . $queryParams;
-        return $url;
-    }
 }
 new Coinsnap_Bitcoin_Voting();
 
-add_action('init', function() {
-    // Setting up and handling custom endpoint for api key redirect from BTCPay Server.
-    add_rewrite_endpoint('voting-btcpay-settings-callback', EP_ROOT);
+// BTCPay posts the new API key to ?voting-btcpay-settings-callback (the endpoint name of 1.3.1). The
+// core's handler accepts it only with the one-time state handed out to an administrator, reads the
+// key's rights from BTCPay itself, saves server address, key and store together and connects the webhook.
+add_action('plugins_loaded', function () {
+    if (coinsnap_bitcoin_voting_core_ok()) {
+        \CoinsnapCore\Auth\BTCPayAuthorizer::register_callback(coinsnap_bitcoin_voting_plugin_instance());
+    }
 });
 
-// To be able to use the endpoint without appended url segments we need to do this.
-add_filter('request', function($vars) {
-    if (isset($vars['voting-btcpay-settings-callback'])) {
-        $vars['voting-btcpay-settings-callback'] = true;
-    }
-    return $vars;
-});
-
-if(!function_exists('coinsnap_settings_update')){
-    function coinsnap_settings_update($option,$data){
-        
-        $form_data = get_option($option, []);
-        
-        foreach($data as $key => $value){
-            $form_data[$key] = $value;
-        }
-        
-        update_option($option,$form_data);
-    }
-}
-
-// BTCPay posts the new API key here from its own site. The URL is public and the
-// admin's login cookie is usually not sent, so the proof is the one-time state
-// created when the admin clicked "Generate API key".
-add_action( 'template_redirect', function(){
-
+// The core's callback connects the webhook with the Registrar, which does not know the address of
+// 1.3.1: a webhook of 1.3.1 still to be moved is handed over first (only for a callback the core will
+// accept: its one-time state exists), so the store ends with one webhook of this plugin.
+add_action('template_redirect', function () {
     global $wp_query;
-    if (!isset($wp_query->query_vars['voting-btcpay-settings-callback'])
-        && !isset($_GET['voting-btcpay-settings-callback'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+    if (!isset($wp_query->query_vars['voting-btcpay-settings-callback']) || !coinsnap_bitcoin_voting_core_ok()
+        || !Coinsnap_Bitcoin_Voting_Upgrade::work_pending()) {
         return;
     }
-
-    $settingsUrl = admin_url('admin.php?page=coinsnap-bitcoin-voting');
-
-    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the one-time state is the token
-    $state = isset($_GET['state']) ? sanitize_text_field(wp_unslash($_GET['state'])) : '';
-    if (!Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state($state)) {
-        wp_safe_redirect($settingsUrl);
-        exit;
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the one-time state is the token; the core checks and uses it.
+    $state = isset($_GET['state']) ? preg_replace('/[^A-Za-z0-9]/', '', (string) wp_unslash($_GET['state'])) : '';
+    if ($state === '' || false === get_transient(\CoinsnapCore\Auth\BTCPayAuthorizer::state_key($state))) {
+        return;
     }
-
-    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked by the state above
-    $apiKey = isset($_POST['apiKey']) ? sanitize_text_field(wp_unslash($_POST['apiKey'])) : '';
-    $options = (array) get_option('coinsnap_bitcoin_voting_options', []);
-    $btcpayUrl = (string) ($options['btcpay_host'] ?? ''); // from settings, never from the request
-
-    // Ask BTCPay what the key can do; permissions and store ID in the POST are ignored.
-    $permissions = Coinsnap_Bitcoin_Voting_Security::btcpay_key_permissions($btcpayUrl, $apiKey);
-    if ($permissions === null) {
-        wp_safe_redirect($settingsUrl);
-        exit;
-    }
-    $storeId = Coinsnap_Bitcoin_Voting_Security::btcpay_key_store($permissions);
-    if (!Coinsnap_Bitcoin_Voting_Security::btcpay_key_is_acceptable($permissions, $storeId)) {
-        wp_safe_redirect($settingsUrl);
-        exit;
-    }
-
-    coinsnap_settings_update('coinsnap_bitcoin_voting_options', [
-        'btcpay_api_key'   => $apiKey,
-        'btcpay_store_id'  => $storeId,
-        'payment_provider' => 'btcpay',
-    ]);
-    // The callback has no admin session, so register the webhook here.
-    Coinsnap_Bitcoin_Voting_Security::register_webhook();
-
-    wp_safe_redirect($settingsUrl);
-    exit;
-});
+    delete_transient(Coinsnap_Bitcoin_Voting_Upgrade::MOVE_WAIT);
+    Coinsnap_Bitcoin_Voting_Upgrade::move_old_webhooks();
+}, 1);

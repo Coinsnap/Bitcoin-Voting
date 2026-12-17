@@ -1,20 +1,19 @@
 <?php
 /**
  * Parity test, plain PHP (no WordPress, no network; see tests/wp-stubs.php):
- *   php tests/parity-test.php            compare with the recorded fixture
- *   php tests/parity-test.php --record   write the fixture (only on the version the fixture describes)
+ *   php tests/parity-test.php
  *
  * What the plugin sends when a vote is started, and what the browser gets back, for both providers,
  * polls priced in sats and in euro, with and without the voter's details, with and without a
  * Payment Confirmation page. tests/fixtures/invoice-body-before.json was recorded on version 1.3.1
  * (the plugin's own payment code) before the payment code moved to coinsnap-core; this test sends the
- * same votes and compares. Every difference to the recording must be listed in pr_known_differences()
- * with its reason, so nothing changes for a store without being written down here.
+ * same votes through coinsnap-core and compares. Every difference to the recording must be listed in
+ * pr_known_differences() with its reason, so nothing changes for a store without being written down here.
+ * Do not record again: the fixture is the behaviour of 1.3.1.
  */
 require __DIR__ . '/payment-helpers.php';
 // phpcs:ignoreFile -- test.
 
-$record  = in_array( '--record', array_slice( $argv, 1 ), true );
 $fixture = __DIR__ . '/fixtures/invoice-body-before.json';
 
 /** Random and per-run parts replaced, so two runs give the same text. */
@@ -91,19 +90,43 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	$cases[ $provider . ': voter details sent to a poll that collects none' ] = pr_case( $provider, array(), $donor );
 }
 
-if ( $record ) {
-	if ( ! is_dir( dirname( $fixture ) ) ) {
-		mkdir( dirname( $fixture ), 0777, true );
-	}
-	file_put_contents( $fixture, wp_json_encode( $cases, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n" );
-	echo 'recorded ' . count( $cases ) . " cases in tests/fixtures/invoice-body-before.json\n";
-	exit( 0 );
-}
-
 /**
- * The recording, changed into what is expected now. Empty on the version the fixture was recorded on.
+ * The recording of 1.3.1, changed into what is expected now that coinsnap-core sends the requests. Each change
+ * is one the provider's API does not notice or that only adds what the other Coinsnap plugins already send.
+ * Everything else (the amount in sats, the currency, every metadata key, orderId, the return address, the
+ * referral code, what the browser gets and the stored vote) must be exactly as recorded.
  */
 function pr_known_differences( array $before, string $name ): array {
+	foreach ( $before['requests'] ?? array() as $i => $r ) {
+		$create = 'POST' === $r['method'] && '/invoices' === substr( $r['path'], -9 );
+		if ( 'app.coinsnap.io' === $r['host'] ) {
+			// The core sends the key in both headers Coinsnap accepts (1.3.1: x-api-key only).
+			$r['headers']['authorization'] = 'token <api key>';
+			ksort( $r['headers'] );
+			if ( $create ) {
+				// Coinsnap reads the return address and the redirect flag at the top level, where they still are;
+				// 1.3.1 sent both a second time inside "checkout". The core sends its default payment method there.
+				unset( $r['body']['checkout']['redirectAutomatically'], $r['body']['checkout']['redirectUrl'] );
+				$r['body']['checkout']['defaultPaymentMethod'] = 'LightningNetwork';
+			}
+		} elseif ( $create || preg_match( '#/invoices/[^/]+/payment-methods$#', $r['path'] ) ) {
+			// BTCPay Server answers JSON whatever "Accept" says; the core does not send the header.
+			unset( $r['headers']['accept'] );
+			if ( $create ) {
+				// BTCPay's create-invoice request takes the amount as a string, has no top-level orderId,
+				// buyerEmail, redirectUrl or redirectAutomatically (1.3.1 sent them; BTCPay ignored them and read
+				// metadata.orderId, metadata.buyerEmail and checkout.*, which are all still sent), and spells
+				// the return address checkout.redirectURL.
+				$r['body']['amount'] = (string) $r['body']['amount'];
+				unset( $r['body']['orderId'], $r['body']['buyerEmail'], $r['body']['redirectUrl'], $r['body']['redirectAutomatically'] );
+				if ( isset( $r['body']['checkout']['redirectUrl'] ) ) {
+					$r['body']['checkout']['redirectURL'] = $r['body']['checkout']['redirectUrl'];
+					unset( $r['body']['checkout']['redirectUrl'] );
+				}
+			}
+		}
+		$before['requests'][ $i ] = $r;
+	}
 	return $before;
 }
 

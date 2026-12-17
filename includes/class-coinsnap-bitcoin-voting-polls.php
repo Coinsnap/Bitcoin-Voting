@@ -172,7 +172,6 @@ class Coinsnap_Bitcoin_Voting_Polls_Metabox {
     
     public function render_polls_metabox($post){
         wp_nonce_field('coinsnap_bitcoin_voting_polls_nonce', 'coinsnap_bitcoin_voting_polls_nonce');
-        $client = new Coinsnap_Bitcoin_Voting_Client();
 
         $description = get_post_meta($post->ID, '_coinsnap_bitcoin_voting_polls_description', true);
         $option_1 = get_post_meta($post->ID, '_coinsnap_bitcoin_voting_polls_option_1', true);
@@ -182,7 +181,8 @@ class Coinsnap_Bitcoin_Voting_Polls_Metabox {
         $amount = get_post_meta($post->ID, '_coinsnap_bitcoin_voting_polls_amount', true);
         $currency = get_post_meta($post->ID, '_coinsnap_bitcoin_voting_polls_currency', true);
         
-        $coinsnapCurrencies = $client->getCurrencies();
+        // The currencies of the shared core (the same list when the running core is too old to be used).
+        $coinsnapCurrencies = coinsnap_bitcoin_voting_core_ok() ? \CoinsnapCore\Util\ExchangeRates::get_currencies() : COINSNAP_CURRENCIES;
         if ( empty( $currency ) ) { $currency = 'EUR'; }
 
         $starting_date = get_post_meta($post->ID, '_coinsnap_bitcoin_voting_polls_starting_date', true);

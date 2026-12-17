@@ -256,11 +256,11 @@ function pt_webhook( string $provider, string $invoice_id, string $type = 'Settl
 	return rest_do_request( $r );
 }
 
-/** Store the webhook secrets the site verifies with, as a connected site has them. */
+/** Store the webhook secrets the site verifies with, as a connected site has them (coinsnap-core's record). */
 function pt_connect_webhooks(): void {
-	update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array(
-		'coinsnap:' . PT_CS_STORE => array( 'secret' => PT_CS_SECRET, 'webhook_id' => 'whCS' ),
-		'btcpay:' . PT_BTC_STORE  => array( 'secret' => PT_BTC_SECRET, 'webhook_id' => 'whBTC' ),
+	update_option( 'coinsnap_bitcoin_voting_webhook', array(
+		'coinsnap' => array( 'id' => 'whCS', 'secret' => PT_CS_SECRET, 'url' => 'https://vote.test/wp-json/coinsnap-bitcoin-voting/v1/webhook/coinsnap', 'store_id' => PT_CS_STORE ),
+		'btcpay'   => array( 'id' => 'whBTC', 'secret' => PT_BTC_SECRET, 'url' => 'https://vote.test/wp-json/coinsnap-bitcoin-voting/v1/webhook/btcpay', 'store_id' => PT_BTC_STORE ),
 	), false );
 }
 
