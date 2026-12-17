@@ -17,7 +17,8 @@ class Coinsnap_Bitcoin_Voting_Security {
     const INVOICE_TYPE   = 'Coinsnap Bitcoin Voting';
 
     /** The code sent with every invoice (Coinsnap: top level and metadata; BTCPay: metadata). */
-    const REFERRAL_CODE  = 'D19833';
+    // Coinsnap's code for this plugin ("Voting (WP)"). Up to 1.3.1 the Donation plugin's code was sent.
+    const REFERRAL_CODE  = 'D2AUXC';
 
     /* ---------------------------------------------------------------------
      * Configuration

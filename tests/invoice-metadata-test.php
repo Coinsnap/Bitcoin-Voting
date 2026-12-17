@@ -106,7 +106,7 @@ foreach ( array( 'coinsnap', 'btcpay' ) as $provider ) {
 	// Coinsnap takes orderId at the top level too; BTCPay Server reads it from the metadata only.
 	t_ok( "$provider: orderId in metadata" . ( 'btcpay' === $provider ? '' : ' and top level' ), 1 === preg_match( '/^VTNG_[0-9a-f]{16}$/', (string) ( $m['orderId'] ?? '' ) ) && ( 'btcpay' === $provider || ( $sent['orderId'] ?? '' ) === $m['orderId'] ) );
 	t_ok( "$provider: matching keys unchanged", (string) $poll_id === ( $m['pollId'] ?? null ) && '2' === ( $m['optionId'] ?? null )
-		&& 'Coinsnap Bitcoin Voting' === ( $m['type'] ?? '' ) && 'D19833' === ( $m['referralCode'] ?? '' )
+		&& 'Coinsnap Bitcoin Voting' === ( $m['type'] ?? '' ) && 'D2AUXC' === ( $m['referralCode'] ?? '' )
 		&& 'Voted for Mining' === ( $m['orderNumber'] ?? '' ) && 'Mining' === ( $m['option'] ?? '' ) && '2 EUR' === ( $m['amountFiat'] ?? '' ) );
 	t_ok( "$provider: item fields", 'Vote for Mining (Next meetup\'s topic)' === ( $m['itemDesc'] ?? '' ) && "poll-$poll_id-option-2" === ( $m['itemCode'] ?? '' )
 		&& 'Next meetup\'s topic' === ( $m['pollTitle'] ?? '' ) && 'Mining' === ( $m['voteOption'] ?? '' ) && home_url( '/vote/' ) === ( $m['pageUrl'] ?? '' ) );
