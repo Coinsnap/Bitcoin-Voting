@@ -24,6 +24,11 @@ function t_resp( $code, $body ) {
 	return array( 'response' => array( 'code' => $code, 'message' => '' ), 'body' => wp_json_encode( $body ), 'headers' => new WpOrg\Requests\Utility\CaseInsensitiveDictionary( array() ), 'cookies' => array() );
 }
 
+// The rates the fake below returns must be the ones used, not rates the site has kept from the real service.
+delete_transient( 'coinsnap_core_rates' );
+delete_transient( 'coinsnap_core_rates_failed' );
+delete_option( 'coinsnap_core_rates_last' );
+
 // Fake API: rates, BTCPay payment methods, create invoice, get invoice.
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$method = strtoupper( $args['method'] ?? 'GET' );

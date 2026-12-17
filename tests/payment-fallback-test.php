@@ -111,6 +111,11 @@ function f_status( $inv ) {
 }
 function f_reset_rates() {
 	$GLOBALS['f_calls']['rates'] = 0;
+	// coinsnap-core keeps the rates for ten minutes, the last good ones for when the rate service is down,
+	// and pauses after a failure: start each case without any of that (also the site's own real rates).
+	delete_transient( 'coinsnap_core_rates' );
+	delete_transient( 'coinsnap_core_rates_failed' );
+	delete_option( 'coinsnap_core_rates_last' );
 }
 
 update_option( 'coinsnap_bitcoin_voting_options', array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ) );
