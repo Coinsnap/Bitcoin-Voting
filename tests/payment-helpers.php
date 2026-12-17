@@ -72,6 +72,11 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	if ( '/api/v1/api-keys/current' === $path ) {
 		return stub_http_response( 200, array( 'permissions' => $GLOBALS['pt_key_permissions'] ) );
 	}
+	if ( $btc && '/api/v1/stores' === $path ) {
+		return ( (string) ( $args['headers']['Authorization'] ?? '' ) === 'token ' . PT_BTC_KEY )
+			? stub_http_response( 200, array( array( 'id' => PT_BTC_STORE, 'name' => 'Test store' ) ) )
+			: stub_http_response( 401, array( 'message' => 'Unauthorized' ) );
+	}
 	$base = '/api/v1/stores/' . ( $btc ? PT_BTC_STORE : PT_CS_STORE );
 	if ( 0 !== strpos( $path, $base ) ) {
 		return stub_http_response( 0 === strpos( $path, '/api/stores/' ) ? 404 : 401, array( 'message' => 'Unauthorized' ) );
@@ -132,10 +137,10 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 
 /** The webhooks of the fake store: $GLOBALS['pt_webhooks'][provider][id] = array( url, secret, events ). */
 $GLOBALS['pt_webhooks']      = array( 'coinsnap' => array(), 'btcpay' => array() );
-$GLOBALS['pt_webhooks_fail'] = null; // array( code, body ): every webhook call answers this
+$GLOBALS['pt_webhooks_fail'] = null; // array( code, body [, method] ): every webhook call (of that method) answers this
 function pt_webhook_api( bool $btc, string $method, string $rest, array $body ) {
 	$p = $btc ? 'btcpay' : 'coinsnap';
-	if ( is_array( $GLOBALS['pt_webhooks_fail'] ) ) {
+	if ( is_array( $GLOBALS['pt_webhooks_fail'] ) && ( ! isset( $GLOBALS['pt_webhooks_fail'][2] ) || $GLOBALS['pt_webhooks_fail'][2] === $method ) ) {
 		return 0 === $GLOBALS['pt_webhooks_fail'][0] ? new WP_Error( 'http_request_failed', 'timeout' ) : stub_http_response( $GLOBALS['pt_webhooks_fail'][0], $GLOBALS['pt_webhooks_fail'][1] );
 	}
 	$hooks = &$GLOBALS['pt_webhooks'][ $p ];
