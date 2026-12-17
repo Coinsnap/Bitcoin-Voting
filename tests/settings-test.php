@@ -6,11 +6,12 @@
  * Checks that the plugin reads its connection settings without PHP warnings when they are
  * missing or incomplete; that a save through the settings page (the shared core's form) keeps
  * stored keys, never prints them, drops a BTCPay key when the server address changes and refuses
- * a pasted BTCPay key that is not limited to the store; and that settings saved by version 1.3.0
+ * a pasted BTCPay key that has not exactly the rights the plugin needs for the one store; and that settings saved by version 1.3.0
  * are used as they are, while settings saved under the older names ("provider", "btcpay_url")
  * are copied once, without registering a webhook.
  * Nothing leaves the site (pre_http_request answers every request). The plugin's settings
- * and webhook secrets are put back at the end. Still: don't run it on a real site.
+ * and webhook record are put back at the end. Still: don't run it on a real site.
+ * The plugin's bundled coinsnap-core (1.3.0) must be the copy that runs on the site.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -28,7 +29,7 @@ function s_ok( $name, $cond ) {
 
 // Keep the site's own values and put them back however the test ends.
 $s_keep = array();
-foreach ( array( 'coinsnap_bitcoin_voting_options', 'coinsnap_bitcoin_voting_webhook_secrets' ) as $name ) {
+foreach ( array( 'coinsnap_bitcoin_voting_options', 'coinsnap_bitcoin_voting_webhook' ) as $name ) {
 	$s_keep[ $name ] = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, autoload FROM {$wpdb->options} WHERE option_name = %s", $name ), ARRAY_A );
 }
 register_shutdown_function( function () use ( $s_keep ) {
@@ -42,13 +43,21 @@ register_shutdown_function( function () use ( $s_keep ) {
 	}
 	wp_cache_delete( 'alloptions', 'options' );
 	wp_cache_delete( 'notoptions', 'options' );
+	// What coinsnap-core noted about the refused webhook attempts of this test.
+	delete_transient( 'coinsnap-bitcoin-voting_webhook_backoff' );
+	delete_transient( 'coinsnap-bitcoin-voting_webhook_error' );
+} );
+// The one check of the webhook on an administrator's first admin page after the update is not part of this test.
+add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook_checked', function () {
+	return '1';
 } );
 
 // BTCPay answers what a key may do; everything else gets 401.
 $GLOBALS['s_keys'] = array(
-	'limited-key-0001'      => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2' ),
+	'limited-key-0001'      => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.canviewstoresettings:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2' ),
 	'unrestricted-key-0002' => array( 'unrestricted' ),
-	'otherstore-key-0003'   => array( 'btcpay.store.cancreateinvoice:STORE9', 'btcpay.store.canviewinvoices:STORE9', 'btcpay.store.webhooks.canmodifywebhooks:STORE9' ),
+	'otherstore-key-0003'   => array( 'btcpay.store.cancreateinvoice:STORE9', 'btcpay.store.canviewinvoices:STORE9', 'btcpay.store.canviewstoresettings:STORE9', 'btcpay.store.webhooks.canmodifywebhooks:STORE9' ),
+	'toomuch-key-0004'      => array( 'btcpay.store.cancreateinvoice:STORE2', 'btcpay.store.canviewinvoices:STORE2', 'btcpay.store.canviewstoresettings:STORE2', 'btcpay.store.webhooks.canmodifywebhooks:STORE2', 'btcpay.store.canmodifystoresettings:STORE2' ),
 );
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$auth = (string) ( ( (array) ( $args['headers'] ?? array() ) )['Authorization'] ?? '' );
@@ -92,35 +101,30 @@ function s_watch( $fn ) {
 $s_admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ids' ) );
 wp_set_current_user( (int) ( $s_admins[0] ?? 0 ) );
 s_ok( 'test runs as an administrator', current_user_can( 'manage_options' ) );
-s_ok( 'the bundled shared core is the reviewed one (1.1.0 or newer)', coinsnap_bitcoin_voting_core_ok() );
+s_ok( 'the shared core that runs on the site can take payments for the plugin (1.3.0 or newer)', coinsnap_bitcoin_voting_core_ok() );
 
-// 1. The connection check's own readers (API key, store ID, API URL) with missing or half-filled settings.
-$s_plugin  = ( new ReflectionClass( 'Coinsnap_Bitcoin_Voting' ) )->newInstanceWithoutConstructor();
-$s_readers = function () use ( $s_plugin ) {
-	$out = array();
-	foreach ( array( 'getApiKey', 'getStoreId', 'getApiUrl' ) as $method ) {
-		$m = new ReflectionMethod( 'Coinsnap_Bitcoin_Voting', $method );
-		$m->setAccessible( true );
-		$out[ $method ] = $m->invoke( $s_plugin );
-	}
-	return $out;
-};
+// 1. The plugin's reader of the connection settings with missing or half-filled settings.
+$s_plugin = ( new ReflectionClass( 'Coinsnap_Bitcoin_Voting' ) )->newInstanceWithoutConstructor();
+$s_cs     = 'https://app.coinsnap.io';
 foreach ( array(
-	'no settings'               => array( null, array( 'getApiKey' => '', 'getStoreId' => '', 'getApiUrl' => 'https://app.coinsnap.io' ) ),
-	'empty settings'            => array( array(), array( 'getApiKey' => '', 'getStoreId' => '', 'getApiUrl' => 'https://app.coinsnap.io' ) ),
-	'BTCPay chosen, no details' => array( array( 'payment_provider' => 'btcpay' ), array( 'getApiKey' => '', 'getStoreId' => '', 'getApiUrl' => '' ) ),
-	'Coinsnap saved'            => array( array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ), array( 'getApiKey' => 'test-key', 'getStoreId' => 'STORE1', 'getApiUrl' => 'https://app.coinsnap.io' ) ),
-	'BTCPay saved'              => array( array( 'payment_provider' => 'btcpay', 'btcpay_host' => 'https://btc.test/', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ), array( 'getApiKey' => 'btcpay-key', 'getStoreId' => 'STORE2', 'getApiUrl' => 'https://btc.test' ) ),
-	'BTCPay saved by 1.2.3, not copied yet' => array( array( 'provider' => 'btcpay', 'btcpay_url' => 'https://btc.test/', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ), array( 'getApiKey' => 'btcpay-key', 'getStoreId' => 'STORE2', 'getApiUrl' => 'https://btc.test' ) ),
-	'a wrong type in the settings' => array( array( 'payment_provider' => array( 'btcpay' ), 'btcpay_host' => array( 'x' ) ), array( 'getApiKey' => '', 'getStoreId' => '', 'getApiUrl' => 'https://app.coinsnap.io' ) ),
+	'no settings'               => array( null, array( 'provider' => 'coinsnap', 'url' => $s_cs, 'store_id' => '', 'api_key' => '' ), false ),
+	'empty settings'            => array( array(), array( 'provider' => 'coinsnap', 'url' => $s_cs, 'store_id' => '', 'api_key' => '' ), false ),
+	'BTCPay chosen, no details' => array( array( 'payment_provider' => 'btcpay' ), array( 'provider' => 'btcpay', 'url' => '', 'store_id' => '', 'api_key' => '' ), false ),
+	'Coinsnap saved'            => array( array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1' ), array( 'provider' => 'coinsnap', 'url' => $s_cs, 'store_id' => 'STORE1', 'api_key' => 'test-key' ), true ),
+	'BTCPay saved'              => array( array( 'payment_provider' => 'btcpay', 'btcpay_host' => 'https://btc.test/', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ), array( 'provider' => 'btcpay', 'url' => 'https://btc.test', 'store_id' => 'STORE2', 'api_key' => 'btcpay-key' ), true ),
+	'BTCPay saved by 1.2.3, not copied yet' => array( array( 'provider' => 'btcpay', 'btcpay_url' => 'https://btc.test/', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2' ), array( 'provider' => 'btcpay', 'url' => 'https://btc.test', 'store_id' => 'STORE2', 'api_key' => 'btcpay-key' ), true ),
+	'a wrong type in the settings' => array( array( 'payment_provider' => array( 'btcpay' ), 'btcpay_host' => array( 'x' ) ), array( 'provider' => 'coinsnap', 'url' => $s_cs, 'store_id' => '', 'api_key' => '' ), false ),
 ) as $s_case => $s_data ) {
 	s_settings( $s_data[0] );
-	list( $s_got, $s_warnings ) = s_watch( $s_readers );
-	s_ok( "connection check, $s_case: no PHP warnings (" . implode( ' | ', $s_warnings ) . ')', array() === $s_warnings );
-	s_ok( "connection check, $s_case: values", $s_data[1] === $s_got );
+	list( $s_got, $s_warnings ) = s_watch( function () {
+		$cfg = Coinsnap_Bitcoin_Voting_Security::config();
+		return array( $cfg, Coinsnap_Bitcoin_Voting_Security::is_configured( $cfg ) );
+	} );
+	s_ok( "connection settings, $s_case: no PHP warnings (" . implode( ' | ', $s_warnings ) . ')', array() === $s_warnings );
+	s_ok( "connection settings, $s_case: values", array( $s_data[1], $s_data[2] ) === $s_got );
 }
 
-// 2. Saving through the settings form: the shared core sanitizes, then the plugin's own rules run.
+// 2. Saving through the settings form: the shared core's rules for saved settings.
 $s_form = ( new ReflectionClass( 'Coinsnap_Bitcoin_Voting_Settings' ) )->newInstanceWithoutConstructor();
 $s_form->register_settings(); // what admin_init does on a real admin request
 $s_save = function ( array $fields ) {
@@ -154,9 +158,13 @@ s_ok( 'pasted BTCPay key limited to the store: accepted', 'limited-key-0001' ===
 s_settings( $s_stored );
 $s_saved = $s_save( array( 'btcpay_api_key' => 'unrestricted-key-0002' ) + $s_form_fields );
 s_ok( 'pasted unrestricted BTCPay key: refused, the stored key stays', 'limited-key-0001' === ( $s_saved['btcpay_api_key'] ?? null ) );
-s_ok( 'pasted unrestricted BTCPay key: the admin is told', array() !== array_filter( get_settings_errors( 'coinsnap_bitcoin_voting_settings' ), function ( $e ) {
-	return 'btcpay_key_refused' === $e['code'];
+s_ok( 'pasted unrestricted BTCPay key: the admin is told', array() !== array_filter( get_settings_errors( 'coinsnap_bitcoin_voting_options' ), function ( $e ) {
+	return 'btcpay_api_key' === $e['code'];
 } ) );
+
+s_settings( $s_stored );
+$s_saved = $s_save( array( 'btcpay_api_key' => 'toomuch-key-0004' ) + $s_form_fields );
+s_ok( 'pasted BTCPay key of the store with one more right than needed: refused', 'limited-key-0001' === ( $s_saved['btcpay_api_key'] ?? null ) );
 
 s_settings( $s_stored );
 $s_saved = $s_save( array( 'btcpay_api_key' => 'otherstore-key-0003' ) + $s_form_fields );
@@ -164,7 +172,8 @@ s_ok( 'pasted BTCPay key of another store: refused', 'limited-key-0001' === ( $s
 
 s_settings( $s_stored );
 $s_saved = $s_save( array( 'btcpay_api_key' => 'unrestricted-key-0002', 'btcpay_host' => 'https://evil.test' ) + $s_form_fields );
-s_ok( 'pasted refused key with a new address: no key is stored', '' === ( $s_saved['btcpay_api_key'] ?? null ) );
+s_ok( 'pasted refused key with a new address: the BTCPay connection stays as it was (address and key)', 'limited-key-0001' === ( $s_saved['btcpay_api_key'] ?? null ) && 'https://btc.test' === ( $s_saved['btcpay_host'] ?? null ) );
+s_ok( 'pasted refused key with a new address: the stored key was not sent to the new address', array() === preg_grep( '/limited-key-0001/', $GLOBALS['s_calls'] ) );
 
 // The settings page never prints a stored key (only its last four characters).
 s_settings( $s_stored );
@@ -215,7 +224,7 @@ $s_130 = array(
 );
 $s_130_btcpay   = array( 'payment_provider' => 'btcpay', 'coinsnap_api_key' => '', 'coinsnap_store_id' => '', 'btcpay_api_key' => 'btcpay-key', 'btcpay_store_id' => 'STORE2', 'btcpay_host' => 'https://btc.test/' ) + $s_130;
 $s_130_coinsnap = array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'test-key', 'coinsnap_store_id' => 'STORE1', 'btcpay_api_key' => '', 'btcpay_store_id' => '', 'btcpay_host' => '' ) + $s_130;
-update_option( 'coinsnap_bitcoin_voting_webhook_secrets', array() );
+update_option( 'coinsnap_bitcoin_voting_webhook', array() );
 update_option( 'cbv_webhook', array( 'id' => 'old', 'secret' => 'old-secret' ) ); // 1.3.0's webhook: not carried over
 
 // Version 1.3.0 used the names this version reads: nothing to copy.
@@ -224,7 +233,7 @@ $s_new = $s_adopt();
 $s_cfg = Coinsnap_Bitcoin_Voting_Security::config();
 s_ok( '1.3.0 BTCPay: provider and server address are read', array( 'provider' => 'btcpay', 'url' => 'https://btc.test', 'store_id' => 'STORE2', 'api_key' => 'btcpay-key' ) === $s_cfg );
 s_ok( '1.3.0 BTCPay: the settings are not changed', $s_130_btcpay === $s_new );
-s_ok( '1.3.0 BTCPay: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && '' === Coinsnap_Bitcoin_Voting_Security::get_secret( $s_cfg ) );
+s_ok( '1.3.0 BTCPay: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && ! \CoinsnapCore\Webhook\Registrar::is_connected( coinsnap_bitcoin_voting_plugin_instance() ) );
 s_ok( '1.3.0 BTCPay: the "Connect webhook" notice is shown', false !== strpos( $s_notice(), 'Connect webhook' ) );
 
 s_settings( $s_130_coinsnap );
@@ -232,7 +241,7 @@ $s_new = $s_adopt();
 $s_cfg = Coinsnap_Bitcoin_Voting_Security::config();
 s_ok( '1.3.0 Coinsnap: provider, store and key are read', array( 'provider' => 'coinsnap', 'url' => 'https://app.coinsnap.io', 'store_id' => 'STORE1', 'api_key' => 'test-key' ) === $s_cfg );
 s_ok( '1.3.0 Coinsnap: the settings are not changed', $s_130_coinsnap === $s_new );
-s_ok( '1.3.0 Coinsnap: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && '' === Coinsnap_Bitcoin_Voting_Security::get_secret( $s_cfg ) );
+s_ok( '1.3.0 Coinsnap: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && ! \CoinsnapCore\Webhook\Registrar::is_connected( coinsnap_bitcoin_voting_plugin_instance() ) );
 s_ok( '1.3.0 Coinsnap: the "Connect webhook" notice is shown', false !== strpos( $s_notice(), 'Connect webhook' ) );
 s_ok( '1.3.0: the switched-off webhook verification it stored is ignored', false === \CoinsnapCore\Admin\SettingsPage::get_settings_for( coinsnap_bitcoin_voting_plugin_instance() )['disable_webhook_verification'] );
 
@@ -242,7 +251,7 @@ s_settings( $s_123 );
 $s_new = $s_adopt();
 s_ok( '1.2.3 BTCPay: provider and server address are copied', 'btcpay' === ( $s_new['payment_provider'] ?? null ) && 'https://btc.test' === ( $s_new['btcpay_host'] ?? null ) );
 s_ok( '1.2.3 BTCPay: the key, the store and the old names stay', $s_123 === array_intersect_key( $s_new, $s_123 ) );
-s_ok( '1.2.3 BTCPay: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && '' === Coinsnap_Bitcoin_Voting_Security::get_secret( Coinsnap_Bitcoin_Voting_Security::config() ) );
+s_ok( '1.2.3 BTCPay: nothing is sent to the provider, no webhook is registered', array() === $GLOBALS['s_calls'] && ! \CoinsnapCore\Webhook\Registrar::is_connected( coinsnap_bitcoin_voting_plugin_instance() ) );
 s_ok( '1.2.3 BTCPay: a second run changes nothing', $s_new === $s_adopt() );
 s_ok( '1.2.3 BTCPay: the settings page shows BTCPay Server', 'btcpay' === \CoinsnapCore\Admin\SettingsPage::get_settings_for( coinsnap_bitcoin_voting_plugin_instance() )['payment_provider'] );
 
@@ -258,7 +267,7 @@ s_ok( 'development build: nothing is sent to the provider', array() === $GLOBALS
 
 s_settings( null );
 s_ok( 'no settings: none are created', false === $s_adopt() );
-s_ok( "1.3.0's webhook option is left alone", array( 'id' => 'old', 'secret' => 'old-secret' ) === get_option( 'cbv_webhook' ) );
+s_ok( "copying the settings leaves 1.3.0's webhook option alone (the update to coinsnap-core removes it, see core-upgrade-test.php)", array( 'id' => 'old', 'secret' => 'old-secret' ) === get_option( 'cbv_webhook' ) );
 delete_option( 'cbv_webhook' );
 
 echo $GLOBALS['s_fail'] ? $GLOBALS['s_fail'] . " failed\n" : "all passed\n";

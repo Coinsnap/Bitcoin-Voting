@@ -187,6 +187,31 @@ $a = pt_vote( array( 'poll_id' => $poll, 'option_id' => 1 ) );
 $answers[] = $a->get_data();
 pt_ok( 'without an API key: 503, no request to the provider', 503 === $a->get_status() && array() === $GLOBALS['pt_requests'] );
 
+/* ---- the price of a vote in a currency other than sats (exchange rates and minimum from coinsnap-core) ---- */
+$posts = function (): int {
+	return count( array_filter( $GLOBALS['pt_requests'], function ( $r ) { return 'POST' === $r['method']; } ) );
+};
+foreach ( array( 'coinsnap', 'btcpay' ) as $p ) {
+	pt_settings( $p );
+	$euro = pt_poll( array( 'amount' => '2', 'currency' => 'EUR' ) );
+	$GLOBALS['pt_rates_ok'] = false;
+	$GLOBALS['pt_requests'] = array();
+	$a         = pt_vote( array( 'poll_id' => $euro, 'option_id' => 1 ) );
+	$answers[] = $a->get_data();
+	pt_ok( "[$p] no exchange rate: 503 that says so, no invoice is created", 503 === $a->get_status() && false !== strpos( (string) wp_json_encode( $a->get_data() ), 'exchange rate' ) && 0 === $posts() );
+	$GLOBALS['pt_rates_ok'] = true;
+	$a = pt_vote( array( 'poll_id' => $euro, 'option_id' => 1 ) );
+	pt_ok( "[$p] 2 EUR at " . (int) PT_EUR_PER_BTC . ' EUR per bitcoin: an invoice of 4000 sats, stored as 4000 SATS', 200 === $a->get_status() && 4000 === $a->get_data()['amount']
+		&& '4000' === (string) (int) pt_row( (string) $a->get_data()['id'] )['amount'] && 'SATS' === pt_row( (string) $a->get_data()['id'] )['currency'] );
+	$GLOBALS['pt_requests'] = array();
+	$a         = pt_vote( array( 'poll_id' => pt_poll( array( 'amount' => '0.0001', 'currency' => 'EUR' ) ), 'option_id' => 1 ) );
+	$answers[] = $a->get_data();
+	pt_ok( "[$p] a price below the minimum: 503, no invoice is created", 503 === $a->get_status() && 0 === $posts() );
+	$a         = pt_vote( array( 'poll_id' => pt_poll( array( 'amount' => '2', 'currency' => 'XYZ' ) ), 'option_id' => 1 ) );
+	$answers[] = $a->get_data();
+	pt_ok( "[$p] a currency that is not supported: 503 that says so, no invoice is created", 503 === $a->get_status() && false !== strpos( (string) wp_json_encode( $a->get_data() ), 'XYZ is not supported' ) && 0 === $posts() );
+}
+
 /* ---- the provider refuses the invoice ---- */
 pt_settings( 'coinsnap' );
 $GLOBALS['pt_next_post'] = array( 400, array( 'message' => 'Amount too small for key ' . PT_CS_KEY ) );

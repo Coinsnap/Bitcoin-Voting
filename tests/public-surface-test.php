@@ -11,6 +11,7 @@
  * low-privilege user before it does anything.
  * Every outgoing request is recorded and refused; nothing leaves the site. Settings and webhook
  * secrets are replaced through option filters only (never written). Test rows and posts are removed.
+ * The plugin's bundled coinsnap-core (1.3.0) must be the copy that runs on the site.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -29,14 +30,19 @@ function p_ok( $name, $cond ) {
 add_filter( 'pre_option_coinsnap_bitcoin_voting_options', function () {
 	return array( 'payment_provider' => 'coinsnap', 'coinsnap_api_key' => 'surface-key-1234', 'coinsnap_store_id' => 'SURFACESTORE' );
 } );
-$GLOBALS['p_secrets'] = array( 'coinsnap:SURFACESTORE' => array( 'secret' => 'surface-secret-5678', 'webhook_id' => 'wh' ) );
-add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook_secrets', function () {
+// The webhook record of coinsnap-core: the secret, bound to the store.
+$GLOBALS['p_secrets'] = array( 'coinsnap' => array( 'id' => 'wh', 'secret' => 'surface-secret-5678', 'url' => '', 'store_id' => 'SURFACESTORE' ) );
+add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook', function () {
 	return $GLOBALS['p_secrets'];
 } );
-add_filter( 'pre_update_option_coinsnap_bitcoin_voting_webhook_secrets', function ( $value, $old ) {
+add_filter( 'pre_update_option_coinsnap_bitcoin_voting_webhook', function ( $value, $old ) {
 	$GLOBALS['p_secrets'] = $value;
 	return $old;
 }, 10, 2 );
+// The one check of the webhook on an administrator's first admin page after the update is not part of this test.
+add_filter( 'pre_option_coinsnap_bitcoin_voting_webhook_checked', function () {
+	return '1';
+} );
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$GLOBALS['p_calls'][] = strtoupper( $args['method'] ?? 'GET' ) . ' ' . $url;
 	return new WP_Error( 'http_request_failed', 'offline test' );
@@ -57,6 +63,8 @@ register_shutdown_function( function () use ( $p_table, $p_poll, $p_donor ) {
 	global $wpdb;
 	$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE poll_id = %s OR payment_id LIKE %s', $p_table, (string) $p_poll, 'surface%' ) );
 	delete_transient( 'coinsnap_bitcoin_voting_chk_' . md5( 'surfaceOpen1' ) );
+	// coinsnap-core's amount record of the open test vote (written when the signed webhook is handled).
+	delete_option( 'coinsnap_core_inv_' . md5( 'coinsnap_bitcoin_voting_options|surfaceOpen1' ) );
 	wp_delete_post( $p_poll, true );
 	wp_delete_post( $p_donor, true );
 } );
@@ -106,11 +114,13 @@ foreach ( array_keys( rest_get_server()->get_routes() ) as $route ) {
 sort( $p_routes );
 $p_expected = array(
 	'/coinsnap-bitcoin-voting/v1/invoice',
-	'/coinsnap-bitcoin-voting/v1/webhook',
+	'/coinsnap-bitcoin-voting/v1/webhook',          // the address of 1.3.1, still served
+	'/coinsnap-bitcoin-voting/v1/webhook/btcpay',
+	'/coinsnap-bitcoin-voting/v1/webhook/coinsnap',
 	'/voting/v1/check-payment-status/(?P<payment_id>[A-Za-z0-9_-]{1,64})',
 	'/voting/v1/voting_results/(?P<poll_id>\d+)',
 );
-p_ok( 'REST routes of the plugin: invoice, webhook, payment status, results and nothing else (' . implode( ' ', array_diff( $p_routes, $p_expected ) ) . ')', $p_expected === $p_routes );
+p_ok( 'REST routes of the plugin: invoice, the webhook addresses, payment status, results and nothing else (' . implode( ' ', array_diff( $p_routes, $p_expected ) ) . ')', $p_expected === $p_routes );
 
 // 2. The routes of version 1.3.0 that let a visitor record a payment or read rows are gone.
 $p_before      = array( $p_votes(), $p_rows() );
@@ -139,7 +149,7 @@ p_ok( 'payment status of an unknown invoice: pending, the provider is not asked,
 
 // 4. Starting a vote: the browser cannot set the price, the poll or the status.
 $p_reply = $p_request( 'POST', '/coinsnap-bitcoin-voting/v1/invoice', array( 'poll_id' => $p_poll, 'option_id' => 1, 'amount' => 1, 'currency' => 'SATS', 'status' => 'completed', 'page_url' => 'https://evil.test/' ) );
-p_ok( 'invoice route: the provider is asked for the invoice (it is offline here), the visitor gets a generic message', 503 === $p_reply->get_status() && array( 'POST https://app.coinsnap.io/api/v1/stores/SURFACESTORE/invoices' ) === $GLOBALS['p_calls'] && $p_clean( $p_reply->get_data() ) && false === strpos( wp_json_encode( $p_reply->get_data() ), 'offline test' ) );
+p_ok( 'invoice route: the provider is asked for the invoice (it is offline here), the visitor gets a generic message', 503 === $p_reply->get_status() && array( 'POST https://app.coinsnap.io/api/v1/stores/SURFACESTORE/invoices', 'POST https://app.coinsnap.io/api/stores/SURFACESTORE/invoices' ) === $GLOBALS['p_calls'] && $p_clean( $p_reply->get_data() ) && false === strpos( wp_json_encode( $p_reply->get_data() ), 'offline test' ) );
 p_ok( 'invoice route: a failed attempt leaves no row and no vote', array( $p_votes(), $p_rows() ) === $p_before );
 foreach ( array( 'a poll that does not exist' => array( 'poll_id' => 99999999, 'option_id' => 1 ), 'a post that is not a poll' => array( 'poll_id' => $p_donor, 'option_id' => 1 ), 'an option the poll does not have' => array( 'poll_id' => $p_poll, 'option_id' => 4 ) ) as $p_name => $p_body ) {
 	$p_reply = $p_request( 'POST', '/coinsnap-bitcoin-voting/v1/invoice', $p_body );
@@ -148,9 +158,9 @@ foreach ( array( 'a poll that does not exist' => array( 'poll_id' => 99999999, '
 
 // 5. The webhook route refuses everything that is not signed with this plugin's secret.
 $p_body = wp_json_encode( array( 'type' => 'Settled', 'invoiceId' => 'surfaceOpen1' ) );
-$p_hook = function ( array $headers ) use ( $p_body ) {
+$p_hook = function ( array $headers, $route = '/coinsnap-bitcoin-voting/v1/webhook' ) use ( $p_body ) {
 	$GLOBALS['p_calls'] = array();
-	$request            = new WP_REST_Request( 'POST', '/coinsnap-bitcoin-voting/v1/webhook' );
+	$request            = new WP_REST_Request( 'POST', $route );
 	$request->set_header( 'Content-Type', 'application/json' );
 	foreach ( $headers as $name => $value ) {
 		$request->set_header( $name, $value );
@@ -169,11 +179,15 @@ foreach ( array(
 	'a BTCPay signature on a Coinsnap store' => array( 'BTCPay-Sig' => 'sha256=' . hash_hmac( 'sha256', $p_body, 'surface-secret-5678' ) ),
 	'the shared secret of old versions' => array( 'X-Coinsnap-Sig' => 'sha256=' . hash_hmac( 'sha256', $p_body, (string) get_option( 'coinsnap_webhook_secret', 'shared' ) ) ),
 ) as $p_name => $p_headers ) {
-	$p_status = $p_hook( $p_headers );
-	p_ok( "webhook, $p_name: 401, no API call, nothing counted", 401 === $p_status && array() === $GLOBALS['p_calls'] && array( $p_votes(), $p_rows() ) === $p_before );
+	foreach ( array( '/coinsnap-bitcoin-voting/v1/webhook', '/coinsnap-bitcoin-voting/v1/webhook/coinsnap', '/coinsnap-bitcoin-voting/v1/webhook/btcpay' ) as $p_route ) {
+		$p_status = $p_hook( $p_headers, $p_route );
+		p_ok( "webhook at $p_route, $p_name: 401, no API call, nothing counted", 401 === $p_status && array() === $GLOBALS['p_calls'] && array( $p_votes(), $p_rows() ) === $p_before );
+	}
 }
+$p_status = $p_hook( array( 'X-Coinsnap-Signature' => 't=' . $p_now . ',v1=' . hash_hmac( 'sha256', $p_now . '.' . $p_body, 'surface-secret-5678' ) ), '/coinsnap-bitcoin-voting/v1/webhook/btcpay' );
+p_ok( 'webhook, signed for Coinsnap, sent to the BTCPay address: 401, no API call', 401 === $p_status && array() === $GLOBALS['p_calls'] );
 $p_status = $p_hook( array( 'X-Coinsnap-Signature' => 't=' . $p_now . ',v1=' . hash_hmac( 'sha256', $p_now . '.' . $p_body, 'surface-secret-5678' ) ) );
-p_ok( 'webhook, signed, provider unreachable: 503 so the provider retries, nothing counted', 503 === $p_status && array( 'GET https://app.coinsnap.io/api/v1/stores/SURFACESTORE/invoices/surfaceOpen1' ) === $GLOBALS['p_calls'] && $p_before[0] === $p_votes() );
+p_ok( 'webhook, signed, provider unreachable: 503 so the provider retries, nothing counted', 503 === $p_status && array( 'GET https://app.coinsnap.io/api/v1/stores/SURFACESTORE/invoices/surfaceOpen1', 'GET https://app.coinsnap.io/api/stores/SURFACESTORE/invoices/surfaceOpen1' ) === $GLOBALS['p_calls'] && $p_before[0] === $p_votes() );
 
 // 6. Polls, voter details and settings are not in the WordPress REST API.
 foreach ( array( '/wp/v2/coinsnap-polls', '/wp/v2/coinsnap-pds', '/wp/v2/coinsnap-pds/' . $p_donor, '/wp/v2/coinsnap-polls/' . $p_poll ) as $p_route ) {
@@ -252,13 +266,11 @@ wp_set_current_user( 0 );
 require_once ABSPATH . 'wp-admin/includes/user.php';
 wp_delete_user( (int) $p_subscriber );
 
-// 8. The BTCPay connect callback: a made-up key without the one-time state changes nothing.
-p_ok( 'BTCPay callback state: empty, unknown and reused states are refused', false === Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( '' ) && false === Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( 'made-up' ) );
-$p_state = Coinsnap_Bitcoin_Voting_Security::btcpay_start_state();
-p_ok( 'BTCPay callback state: accepted once', true === Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( $p_state ) && false === Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( $p_state ) );
-$p_state = Coinsnap_Bitcoin_Voting_Security::btcpay_start_state();
-Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( 'wrong-guess' );
-p_ok( 'BTCPay callback state: a wrong guess uses it up', false === Coinsnap_Bitcoin_Voting_Security::btcpay_consume_state( $p_state ) );
+// 8. The BTCPay connect callback is coinsnap-core's: it accepts only the one-time state an administrator was
+// given (answering 403 and ending the request otherwise, which can't be run inside this script; check it with
+// a real request: POST <site>/?voting-btcpay-settings-callback&state=made-up must answer 403 and save nothing).
+p_ok( 'BTCPay callback: the plugin has no state code of its own, and a made-up state is unknown to the core', ! method_exists( 'Coinsnap_Bitcoin_Voting_Security', 'btcpay_consume_state' )
+	&& false === get_transient( \CoinsnapCore\Auth\BTCPayAuthorizer::state_key( 'madeup' ) ) );
 
 echo $GLOBALS['p_fail'] ? $GLOBALS['p_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['p_fail'] ) {
