@@ -1,8 +1,8 @@
-# Coinsnap Bitcoin Voting for WordPress
+# Coinsnap Voting for WordPress
 
 **Paid Bitcoin voting plugin for WordPress — create bot-resistant polls and collect Bitcoin or Lightning payments for every vote with Coinsnap or your own BTCPay Server.**
 
-Coinsnap Bitcoin Voting turns a normal WordPress poll into a **pay-to-vote** interaction. Visitors select an option, pay a small Bitcoin amount, and their vote is counted after successful payment.
+Coinsnap Voting turns a normal WordPress poll into a **pay-to-vote** interaction. Visitors select an option, pay a small Bitcoin amount, and their vote is counted after successful payment.
 
 Because every vote requires a real payment, the plugin can reduce spam and automated bot voting while also creating a small revenue stream for publishers, communities, contests and interactive websites.
 
@@ -31,7 +31,7 @@ Coinsnap is **Bitcoin payment software for merchants** and a brand of **Onlinesh
 
 ## Typical use cases
 
-Bitcoin Voting can be used for:
+Coinsnap Voting can be used for:
 
 - community polls
 - fan voting
@@ -55,7 +55,7 @@ WordPress.org currently reports the plugin as tested up to **WordPress 7.1.3**.
 
 ## How it works
 
-1. Install and activate Coinsnap Bitcoin Voting.
+1. Install and activate Coinsnap Voting.
 2. Connect **Coinsnap** or your own **BTCPay Server**.
 3. Create a poll.
 4. Add up to four answer options.
@@ -131,9 +131,9 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 ### Install from WordPress.org
 
 1. In WordPress, go to **Plugins → Add New**.
-2. Search for **Coinsnap Bitcoin Voting**.
+2. Search for **Coinsnap Voting**.
 3. Click **Install Now** and activate the plugin.
-4. Open **Bitcoin Voting → Settings**.
+4. Open **Coinsnap Voting → Settings**.
 5. Connect Coinsnap or BTCPay Server.
 6. Create a poll and configure its voting options.
 7. Copy the poll shortcode to a page or post.
@@ -148,8 +148,8 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 
 ## Resources
 
-- [Coinsnap Bitcoin Voting product page](https://coinsnap.io/wp-plugins/wp-bitcoin-voting/)
-- [Bitcoin Voting User Guide](https://coinsnap.io/user-guides/wp-bitcoin-voting-user-guide/)
+- [Coinsnap Voting product page](https://coinsnap.io/wp-plugins/wp-bitcoin-voting/)
+- [Coinsnap Voting User Guide](https://coinsnap.io/user-guides/wp-bitcoin-voting-user-guide/)
 - [WordPress Plugin Directory](https://wordpress.org/plugins/coinsnap-bitcoin-voting/)
 - [Live demo](https://voting.coinsnap.org/)
 - [Coinsnap Wallet](https://coinsnap.io/wallet/)

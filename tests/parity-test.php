@@ -145,6 +145,8 @@ function pr_flat( $value, string $prefix = '' ): array {
 // The one intended difference from 1.3.1: the referral code. 1.3.1 sent the Donation plugin's code (D19833),
 // so Coinsnap listed votes as donations; the plugin now sends its own. Everything else must be as recorded.
 $recorded = str_replace( '"D19833"', '"' . Coinsnap_Bitcoin_Voting_Security::REFERRAL_CODE . '"', (string) file_get_contents( $fixture ) );
+// The recording carries the version it was made on; an invoice carries the version that runs.
+$recorded = str_replace( '"pluginVersion": "1.3.1"', '"pluginVersion": "' . COINSNAP_BITCOIN_VOTING_VERSION . '"', $recorded );
 pt_ok( 'the plugin sends its own referral code, not the Donation plugin\'s', 'D2AUXC' === Coinsnap_Bitcoin_Voting_Security::REFERRAL_CODE && COINSNAP_BITCOIN_VOTING_REFERRAL_CODE === Coinsnap_Bitcoin_Voting_Security::REFERRAL_CODE );
 $before = json_decode( $recorded, true );
 pt_ok( 'the fixture has the same cases', is_array( $before ) && array_keys( $before ) === array_keys( $cases ) );

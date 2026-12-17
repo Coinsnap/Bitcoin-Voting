@@ -59,7 +59,7 @@ class Coinsnap_Bitcoin_Voting_Shortcode_Voting {
 ?>
             <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form  <?php echo esc_attr($theme_class); ?>" data-one-vote="<?php echo esc_attr($one_vote) ?>" data-donor-info="<?php echo esc_attr($collect_donor_info) ?> ">
                 <div class="coinsnap-bitcoin-voting-form-container">
-                    <h3><?php echo esc_html($title ?:  'Coinsnap Bitcoin Voting'); ?></h3>
+                    <h3><?php echo esc_html($title ?:  'Coinsnap Voting'); ?></h3>
                     <p><?php echo esc_html($description ?: 'What would you like to see more of on our blog?'); ?></p>
                     <h4>This poll is not active</h4>
                 </div>
@@ -87,7 +87,7 @@ class Coinsnap_Bitcoin_Voting_Shortcode_Voting {
         ?>
             <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form  <?php echo esc_attr($theme_class); ?>" data-one-vote="<?php echo esc_attr($one_vote) ?> " data-donor-info="<?php echo esc_attr($collect_donor_info) ?> ">
                 <div class="coinsnap-bitcoin-voting-form-container">
-                    <h3><?php echo esc_html($title ?:  'Coinsnap Bitcoin Voting'); ?></h3>
+                    <h3><?php echo esc_html($title ?:  'Coinsnap Voting'); ?></h3>
                     <p><?php echo esc_html($description ?: 'What would you like to see more of on our blog?'); ?></p>
                     <h4>Poll starting in: <?php echo esc_html($time_until_start); ?></h4>
                 </div>
@@ -136,13 +136,13 @@ class Coinsnap_Bitcoin_Voting_Shortcode_Voting {
             // The same price check the server uses when it creates the invoice.
             $checkInvoice = Coinsnap_Bitcoin_Voting_Security::poll_price($poll_id, Coinsnap_Bitcoin_Voting_Security::config());
         ?>
-            <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form <?php echo esc_attr($theme_class);?>" data-poll-id="<?php echo esc_attr($poll_id);?>" data-poll-title="<?php echo esc_attr($title ?: 'Coinsnap Bitcoin Voting'); ?>"
+            <div id="coinsnap-bitcoin-voting-form" class="coinsnap-bitcoin-voting-form <?php echo esc_attr($theme_class);?>" data-poll-id="<?php echo esc_attr($poll_id);?>" data-poll-title="<?php echo esc_attr($title ?: 'Coinsnap Voting'); ?>"
                 data-poll-amountfiat="<?php echo esc_attr($amount ?: '0'); ?>" data-poll-amount="<?php if($checkInvoice['result']){ echo esc_attr($checkInvoice['sats']); } ?>" data-poll-currency="<?php echo esc_attr($currency); ?>"
                 data-one-vote="<?php echo esc_attr($one_vote) ?>" data-donor-info="<?php echo esc_attr($collect_donor_info) ?> ">
 
                 <div class="coinsnap-bitcoin-voting-form-container">
                     <div class="title-container">
-                        <h3><?php echo esc_html($title ?:  'Coinsnap Bitcoin Voting'); ?></h3>
+                        <h3><?php echo esc_html($title ?:  'Coinsnap Voting'); ?></h3>
                         <button id="return-button<?php echo esc_html($poll_id); ?>" style="display: none;" class="return-button">&#8592;</button>
                     </div>
                     <p><?php echo esc_html($description ?: ''); ?></p>

@@ -26,14 +26,17 @@ class Coinsnap_Bitcoin_Voting_Settings {
     }
 
     public function coinsnap_bitcoin_voting_add_admin_menu(){
+        // Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+        // double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+        $menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cGF0aCBkPSJNNCAxM2gxNmwxIDdIM3pNOCAxM2wtMi00IDktNiA0IDYtNSA0TTEwIDhsMiAxIDMtM004IDE2aDgiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
         add_menu_page(
-            'Coinsnap Bitcoin Voting',
-            'Coinsnap Bitcoin Voting',
+            'Coinsnap Voting',
+            'Coinsnap Voting',
             'manage_options',
             'coinsnap-bitcoin-voting',
             [$this, 'render_settings_page'],
-            plugin_dir_url(dirname(__FILE__)) . 'assets/images/bitcoin.svg',
-            100
+            $menu_icon,
+            100.07 // One block for all Coinsnap plugins: Paywall .01, Donation .02, Invoice Form .03, Crowdfunding .04, Booking Form .05, Pay-per-comment .06, Voting .07.
         );
         add_submenu_page(
             'coinsnap-bitcoin-voting',
@@ -130,7 +133,7 @@ class Coinsnap_Bitcoin_Voting_Settings {
 
     /** Shown instead of a core page when another plugin loaded a copy of the core that is too old (see coinsnap_bitcoin_voting_core_ok()). */
     private function old_core_notice(){
-        echo '<div class="wrap"><h1>Coinsnap Bitcoin Voting</h1><div class="notice notice-error inline"><p>'
+        echo '<div class="wrap"><h1>Coinsnap Voting</h1><div class="notice notice-error inline"><p>'
             . esc_html__('Another Coinsnap plugin on this site loaded an older version of the shared Coinsnap library. This page is not shown with it, and no votes are taken until it is updated. Update all Coinsnap plugins, then reload this page. The saved settings are kept.', 'coinsnap-bitcoin-voting')
             . '</p></div></div>';
     }

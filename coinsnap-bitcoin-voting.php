@@ -1,9 +1,9 @@
 <?php
 /*
- * Plugin Name:        Coinsnap Bitcoin Voting
+ * Plugin Name:        Coinsnap Voting
  * Plugin URI:         https://coinsnap.io/coinsnap-bitcoin-voting-plugin/
  * Description:        Easy Bitcoin voting on a WordPress website
- * Version:            1.3.1
+ * Version:            1.3.2
  * Author:             Coinsnap
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-bitcoin-voting
@@ -15,7 +15,7 @@
 defined( 'ABSPATH' ) || exit;
 
 if(!defined( 'COINSNAP_BITCOIN_VOTING_REFERRAL_CODE' ) ) { define( 'COINSNAP_BITCOIN_VOTING_REFERRAL_CODE', 'D2AUXC' );}
-if(!defined( 'COINSNAP_BITCOIN_VOTING_VERSION' ) ) { define( 'COINSNAP_BITCOIN_VOTING_VERSION', '1.3.1' );}
+if(!defined( 'COINSNAP_BITCOIN_VOTING_VERSION' ) ) { define( 'COINSNAP_BITCOIN_VOTING_VERSION', '1.3.2' );}
 if(!defined( 'COINSNAP_BITCOIN_VOTING_PHP_VERSION' ) ) { define( 'COINSNAP_BITCOIN_VOTING_PHP_VERSION', '8.0' );}
 if(!defined( 'COINSNAP_BITCOIN_VOTING_PLUGIN_DIR' ) ){ define('COINSNAP_BITCOIN_VOTING_PLUGIN_DIR',plugin_dir_url(__FILE__));}
 if(!defined( 'COINSNAP_BITCOIN_VOTING_PLUGIN_PATH' ) ){ define('COINSNAP_BITCOIN_VOTING_PLUGIN_PATH',plugin_dir_path(__FILE__));}
@@ -47,7 +47,7 @@ function coinsnap_bitcoin_voting_plugin_instance(): \CoinsnapCore\PluginInstance
     static $inst = null;
     if (null === $inst) {
         $inst = new \CoinsnapCore\PluginInstance([
-            'plugin_name'              => 'Coinsnap Bitcoin Voting',
+            'plugin_name'              => 'Coinsnap Voting',
             'option_key'               => 'coinsnap_bitcoin_voting_options',
             'webhook_key'              => 'coinsnap_bitcoin_voting_webhook',
             'rest_namespace'           => 'coinsnap-bitcoin-voting/v1',
@@ -354,7 +354,7 @@ class Coinsnap_Bitcoin_Voting
             $running = function_exists('coinsnap_core_active') ? (string) coinsnap_core_active()['version'] : '';
             echo '<div class="notice notice-error"><p>' . esc_html(sprintf(
                 /* translators: %s: version of the Coinsnap payment library that runs on the site */
-                __('Bitcoin Voting takes no votes: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it.', 'coinsnap-bitcoin-voting'),
+                __('Coinsnap Voting takes no votes: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it.', 'coinsnap-bitcoin-voting'),
                 $running !== '' ? $running : '?')) . '</p></div>';
             return;
         }
@@ -366,7 +366,7 @@ class Coinsnap_Bitcoin_Voting
         // Why the last attempt failed, in the provider's own words (e.g. the site is not reachable over HTTPS).
         $reason = self::webhook_error();
         printf('<div class="notice notice-warning"><p>%s %s<a class="button" href="%s">%s</a></p></div>',
-            esc_html__('Bitcoin Voting: votes are not counted until the webhook is connected.', 'coinsnap-bitcoin-voting'),
+            esc_html__('Coinsnap Voting: votes are not counted until the webhook is connected.', 'coinsnap-bitcoin-voting'),
             $reason !== '' ? esc_html($this->webhookReasonText($reason)) . ' ' : '',
             esc_url($url),
             esc_html__('Connect webhook', 'coinsnap-bitcoin-voting'));
@@ -416,7 +416,7 @@ class Coinsnap_Bitcoin_Voting
         if (!coinsnap_bitcoin_voting_core_ok()) {
             $this->sendJsonResponse([
                 'result' => false,
-                'message' => __('Coinsnap Bitcoin Voting: the Coinsnap payment library on this site is too old; no votes are taken.', 'coinsnap-bitcoin-voting'),
+                'message' => __('Coinsnap Voting: the Coinsnap payment library on this site is too old; no votes are taken.', 'coinsnap-bitcoin-voting'),
             ]);
         }
 
@@ -449,7 +449,7 @@ class Coinsnap_Bitcoin_Voting
         catch (\Throwable $e) {
             $this->sendJsonResponse([
                 'result' => false,
-                'message' => __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting')
+                'message' => __('Coinsnap Voting: API connection is not established', 'coinsnap-bitcoin-voting')
             ]);
         }
 
@@ -461,11 +461,11 @@ class Coinsnap_Bitcoin_Voting
         }
 
         $_message_disconnected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Voting: Coinsnap server is disconnected', 'coinsnap-bitcoin-voting') :
-            __('Coinsnap Bitcoin Voting: BTCPay server is disconnected', 'coinsnap-bitcoin-voting');
+            __('Coinsnap Voting: Coinsnap server is disconnected', 'coinsnap-bitcoin-voting') :
+            __('Coinsnap Voting: BTCPay server is disconnected', 'coinsnap-bitcoin-voting');
         $_message_connected = ($_provider !== 'btcpay')?
-            __('Coinsnap Bitcoin Voting: Coinsnap server is connected', 'coinsnap-bitcoin-voting') :
-            __('Coinsnap Bitcoin Voting: BTCPay server is connected', 'coinsnap-bitcoin-voting');
+            __('Coinsnap Voting: Coinsnap server is connected', 'coinsnap-bitcoin-voting') :
+            __('Coinsnap Voting: BTCPay server is connected', 'coinsnap-bitcoin-voting');
 
         $response = ['result' => false,'message' => $_message_disconnected];
 
@@ -488,7 +488,7 @@ class Coinsnap_Bitcoin_Voting
             $response = ['result' => $hasWebhook,'message' => $_message_connected.' ('.$connectionData.'). '.$webhookText];
         }
         catch (\Throwable $e) {
-            $response['message'] =  __('Coinsnap Bitcoin Voting: API connection is not established', 'coinsnap-bitcoin-voting');
+            $response['message'] =  __('Coinsnap Voting: API connection is not established', 'coinsnap-bitcoin-voting');
         }
 
         $this->sendJsonResponse($response);

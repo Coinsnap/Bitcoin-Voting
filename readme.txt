@@ -1,10 +1,10 @@
-=== Coinsnap Bitcoin Voting ===
+=== Coinsnap Voting ===
 
 Contributors: coinsnap
 Tags: bitcoin, lightning, voting, polling, btcpay
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,7 @@ Create paid Bitcoin polls on WordPress. Collect Lightning or on-chain payments f
 
 = Paid Bitcoin voting directly on WordPress =
 
-Coinsnap Bitcoin Voting turns a normal WordPress poll into a **pay-to-vote** interaction.
+Coinsnap Voting turns a normal WordPress poll into a **pay-to-vote** interaction.
 
 Visitors choose an option, pay a small Bitcoin amount, and the vote is counted after successful payment. Requiring a payment creates an economic barrier against spam and automated bot voting while also giving publishers and communities a way to monetize participation.
 
@@ -43,7 +43,7 @@ Coinsnap is **Bitcoin payment software for merchants** and a brand of **Onlinesh
 
 = Typical use cases =
 
-Use Bitcoin Voting for:
+Use Coinsnap Voting for:
 
 * community polls
 * fan voting
@@ -137,9 +137,9 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 == Installation ==
 
 1. In WordPress, go to **Plugins → Add New**.
-2. Search for **Coinsnap Bitcoin Voting**.
+2. Search for **Coinsnap Voting**.
 3. Click **Install Now** and activate the plugin.
-4. Go to **Bitcoin Voting → Settings**.
+4. Go to **Coinsnap Voting → Settings**.
 5. Select Coinsnap or BTCPay Server and connect the provider.
 6. Create a poll.
 7. Configure answer options, price per vote, voting duration and optional voter fields.
@@ -190,7 +190,7 @@ No. Coinsnap follows a non-custodial / self-custody approach and does not hold m
 
 == Screenshots ==
 
-1. Install Coinsnap Bitcoin Voting from the WordPress Plugin Directory
+1. Install Coinsnap Voting from the WordPress Plugin Directory
 2. Coinsnap payment-provider settings
 3. BTCPay Server payment-provider settings
 4. BTCPay Server setup wizard
@@ -203,6 +203,12 @@ No. Coinsnap follows a non-custodial / self-custody approach and does not hold m
 11. Updated poll results
 
 == Changelog ==
+
+= 1.3.2 :: 2026-12-17 =
+* Update: The plugin is now called "Coinsnap Voting" and has a new icon in the WordPress menu. All Coinsnap plugins are listed together in the menu.
+* Update: Payments, settings and the webhook now run on the shared Coinsnap payment library that all Coinsnap plugins use.
+* Update: Invoices carry the plugin name and version, so payments show their source in Coinsnap.
+* Fix: Issues reported by the WordPress Plugin Check are resolved.
 
 = 1.3.1 :: 2026-12-01 =
 * Security: a vote is counted once, and only after Coinsnap or BTCPay Server confirms that the invoice is paid with the price of the poll. A visitor's browser can no longer record a vote or set the price of an invoice. The API key and store ID are not sent to the browser and are no longer written to the PHP error log.
